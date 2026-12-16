@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1f2022">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Culửabase Web Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-main"><b>Cu</b><span class="lua"><span class="torch" aria-hidden="true"><svg viewBox="0 0 14 36" width="14" height="36"><defs>
+<linearGradient id="thH" x1="0" x2="1"><stop offset="0" stop-color="#a8431a"/><stop offset=".45" stop-color="#ffb347"/><stop offset="1" stop-color="#9c3c16"/></linearGradient>
+<linearGradient id="thC" x1="0" x2="1"><stop offset="0" stop-color="#8a3414"/><stop offset=".4" stop-color="#ffa43a"/><stop offset="1" stop-color="#7d300f"/></linearGradient>
+<linearGradient id="thF1" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff5a14"/><stop offset=".55" stop-color="#ff9a1f"/><stop offset="1" stop-color="#ffd25a"/></linearGradient>
+<linearGradient id="thF2" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffb02e"/><stop offset="1" stop-color="#fff1a8"/></linearGradient>
+<radialGradient id="thG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff9a1f" stop-opacity=".55"/><stop offset="1" stop-color="#ff9a1f" stop-opacity="0"/></radialGradient></defs>
+<circle class="t-glow" cx="7" cy="11" r="9" fill="url(#thG)"/>
+<g class="t-fl t-f1"><path d="M7 1C8.500 4 11 6 11 10c0 3-1.700 5.500-4 5.500S3 13 3 10c0-2 1-3.200 1.800-4.400.4 1.400 1 2 1.600 2.200C6.200 5.500 6.300 3 7 1Z" fill="url(#thF1)"/></g>
+<g class="t-fl t-f2"><path d="M7 5c1 2 2.200 3.400 2.200 6 0 2.200-1 4.200-2.200 4.200S4.800 13.200 4.800 11c0-1.500.8-2.400 1.400-3.400.3.800.6 1.200 1 1.400C7.100 7.500 7 6.300 7 5Z" fill="url(#thF2)"/></g>
+<g class="t-fl t-f3"><path d="M7 9c.8 1.200 1.400 2 1.400 3.400 0 1.400-.6 2.600-1.400 2.600s-1.400-1.200-1.400-2.600C5.600 11.200 6.400 10.400 7 9Z" fill="#fffbe6"/></g>
+<circle class="t-sp t-s1" cx="5" cy="9" r=".7" fill="#ffd25a"/><circle class="t-sp t-s2" cx="9.500" cy="8" r=".6" fill="#ffb02e"/><circle class="t-sp t-s3" cx="7.500" cy="7" r=".5" fill="#fff1a8"/>
+<path d="M1.800 15.600h10.400l-.7 2.200H2.500Z" fill="url(#thC)"/><path d="M2.700 17.600h8.600L9.700 23H4.300Z" fill="url(#thC)"/><path d="M1.800 15.600h10.400" stroke="#ffd48a" stroke-width=".6" stroke-linecap="round"/>
+<path d="M5.100 23h3.800l-.5 12.400Q7 36.200 5.600 35.400Z" fill="url(#thH)"/><path d="M5.200 26.300h3.600M5.100 29.500h3.700" stroke="#7a2e10" stroke-width=".7" opacity=".75"/>
+</svg></span>ửa</span><b>base</b></span></div>
+  <nav class="menubar"><span id="menuFile">File</span><div id="fileMenu" class="dropmenu" hidden><div data-act="import">Import ▸ Audio File…</div><div data-act="open">Open Project…</div><div data-act="save">Save Project <small>Ctrl+S</small></div><div data-act="project">Export Project (.cwsp)</div><div data-act="importproj">Import Project (.cwsp)…</div><hr><div data-act="mixdown">Export ▸ Audio Mixdown… <small>Ctrl+Shift+E</small></div></div><span id="menuEdit">Edit</span><div id="editMenu" class="dropmenu" hidden>
+<div data-btn="undoButton">Undo <small>Ctrl+Z</small></div><div data-btn="redoButton">Redo <small>Ctrl+Y</small></div><hr>
+<div data-btn="quickCutButton">Cắt tại Playhead <small>X</small></div><div data-btn="splitRangeButton">Split Range</div><hr>
+<div data-btn="deleteRangeButton">Xoá vùng <small>Del</small></div><div data-btn="rippleRangeButton">Xoá + dồn <small>Shift+Del</small></div><hr>
+<div data-btn="fadeInButton">Fade In</div><div data-btn="fadeOutButton">Fade Out</div><div data-btn="crossfadeButton">Crossfade</div><hr>
+<hr><div data-btn="addMarkerButton">Thêm Marker <small>Insert</small></div><div data-btn="prevMarkerButton">Marker trước <small>[</small></div><div data-btn="nextMarkerButton">Marker sau <small>]</small></div><div data-btn="clearMarkersButton">Xoá tất cả Marker</div><hr><div data-btn="duplicateButton">Duplicate <small>Ctrl+D</small></div><div data-btn="bounceButton">Bounce Selection</div><hr>
+<div data-btn="copyButton">Copy <small>Ctrl+C</small></div><div data-btn="pasteButton">Paste <small>Ctrl+V</small></div><div data-btn="deleteButton">Delete <small>Del</small></div></div><span id="menuStudio">Studio</span><div id="studioMenu" class="dropmenu" hidden><div data-open="mixPanel">MixConsole <small>F3</small></div></div><span id="menuHelp">Help</span><div id="helpMenu" class="dropmenu" hidden><div data-open="midiPanel">Phím tắt <small>?</small></div><div data-open="samplePanel">Hướng dẫn</div></div></nav>
+  <div class="project-name"><input id="projectName" value="My Project 01" aria-label="Project name"><small>▾</small><span class="project-path">/ Audio Editing</span></div>
+  <div class="project-actions"><div class="snap-group"><button id="gridButton" title="Hiển thị Time/Bars và lưới Snap">⏱ 0.1 s <i>▾</i></button><div id="gridPop" hidden><div class="gp-row"><span>Hiển thị</span><button id="timeModeToggle" title="Đổi hiển thị Time / Bars">⏱ Time</button></div><div class="gp-row"><span>Snap</span><label class="snap-check"><input id="snapToggle" type="checkbox" checked><span></span></label></div><div class="gp-row"><span>Lưới</span><select id="snapTime" title="Lưới Snap theo thời gian"><option value="1">1 giây</option><option value="0.5">0.5 giây</option><option value="0.25">0.25 giây</option><option value="0.1" selected>0.1 giây</option><option value="0.05">0.05 giây</option><option value="0.01">0.01 giây</option></select><select id="snapValue"><option value="bar">Bar</option><option value="1" selected>Beat (1/4)</option><option value="0.5">1/8</option><option value="0.25">1/16</option><option value="0.125">1/32</option><option value="0.0625">1/64</option></select></div></div></div>
+    <button id="saveProject" title="Lưu dự án vào trình duyệt này">💾 Save</button>
+    <button id="openProject" title="Mở dự án đã lưu">↶ Open</button>
+    <button id="exportWav" class="wav-btn" title="File ▸ Export ▸ Audio Mixdown (Ctrl+Shift+E)">♫ Export Audio Mixdown…</button>
+    <button id="exportProject" title="Xuất file dự án để sao lưu/chuyển thiết bị">⇩ Xuất .cwsp</button>
+    <button id="importProject" title="Nhập file dự án .cwsp">⇧ Nhập .cwsp</button>
+    <input type="file" id="projectFile" accept=".cwsp,.json,application/json" hidden>
+  </div>
+  <div class="top-actions"><button id="installButton" hidden title="Cài như app trên màn hình chính">⬇ Cài app</button><button id="tpToggle" title="Bật/tắt chuột ảo (touchpad như Windows)"><svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><rect x="1" y="1" width="10" height="14" rx="5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 1v5M1 6h10" stroke="currentColor" stroke-width="1.3"/></svg><span>Chuột</span></button><button id="fsButton" title="Toàn màn hình">⛶</button><span class="zoom-caption">HORIZONTAL ZOOM</span><button id="zoomFit" title="Thu vừa toàn bộ dự án">Fit</button><button id="zoomOut" title="Zoom Out">−</button><span id="zoomLabel">80 px/s</span><button id="zoomIn" title="Zoom In">＋</button></div>
+</header>
+
+<div id="editToolHolder" hidden><button id="addMarkerButton"></button><button id="prevMarkerButton"></button><button id="nextMarkerButton"></button><button id="clearMarkersButton"></button><button id="deleteButton" title="Delete">Delete</button><button id="copyButton" title="Copy (Ctrl+C)">Copy</button><button id="pasteButton" title="Paste tại Playhead (Ctrl+V)">Paste</button><button id="quickCutButton" title="Cắt clip tại Playhead (phím X)">✂ Cắt tại Playhead</button><button id="splitRangeButton" title="Cắt tại hai mép vùng chọn">Split Range</button><button id="deleteRangeButton" title="Xoá đoạn trong vùng chọn, chừa khoảng trống (Delete)">Xoá vùng</button><button id="rippleRangeButton" title="Xoá đoạn trong vùng chọn và dồn phần sau lên (Shift+Delete)">Xoá + dồn</button><button id="fadeInButton">Fade In</button><button id="fadeOutButton">Fade Out</button><button id="crossfadeButton">Crossfade</button><button id="duplicateButton" title="Ctrl+D">Duplicate</button><button id="bounceButton" title="Bounce Selection: gộp clip đang chọn (hoặc vùng Range) thành một clip mới">Bounce</button></div>
+<section class="toolbar">
+  <div class="tool-group tool-selectors"><button class="tool active" data-tool="select" title="Object Selection (1)"><span class="tool-glyph pointer-glyph">↖</span></button><button class="tool" data-tool="range" title="Range Selection (2)"><svg class="tool-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.500" y="6.500" width="13" height="11" rx="1" fill="rgba(255,255,255,.12)" stroke="currentColor" stroke-width="1.600" stroke-dasharray="3 2"/><path d="M2.500 12h3M18.500 12h3" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/><path d="M4 9.800 2 12l2 2.200M20 9.800l2 2.200-2 2.200" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="tool" data-tool="split" title="Split Tool (3)"><span class="tool-glyph split-glyph">✂</span></button><button class="tool" data-tool="mute" title="Mute Tool (4)"><span class="tool-glyph">◩</span></button><button class="tool" data-tool="erase" title="Erase Tool (5)"><svg class="tool-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 3.800 21 10.300a1.700 1.700 0 0 1 0 2.400l-7.300 7.300H8.500L3.300 14.800a1.700 1.700 0 0 1 0-2.400l8.800-8.600a1.700 1.700 0 0 1 2.400 0Z" fill="rgba(255,255,255,.14)" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round"/><path d="M8.300 9.200l7 7" stroke="currentColor" stroke-width="1.600"/><path d="M12 20h9" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></svg></button></div>
+  <div class="tool-group"><button id="addAudio" hidden>＋ Vocal Track</button><button id="importButton" class="primary-import">⇧ Import Audio</button><input type="file" id="audioFile" accept="audio/*" multiple hidden></div>
+  <div class="tool-group edit-actions">
+    <button id="undoButton" title="Undo (Ctrl+Z)" disabled>↶ Undo</button><button id="redoButton" title="Redo (Ctrl+Y)" disabled>↷ Redo</button>
+    
+    
+    
+    
+    
+    
+  </div>
+  </section>
+<section class="transport">
+  <div class="transport-buttons"><button id="goStart" title="Return to Start">|◀</button><button id="stopButton" title="Stop — về đầu">■</button><button id="pauseButton" title="Pause">Ⅱ</button><button id="playButton" class="play" title="Play / Resume">▶</button><button id="recordButton" class="record" title="Record">●</button></div>
+  <div class="transport-time-wrap"><span class="mini-label">POSITION</span><div class="transport-time" id="timeDisplay">00:00.00</div><div class="transport-bbt" id="bbtDisplay">001. 1. 000</div></div>
+  <div class="transport-field"><span class="mini-label">TEMPO</span><label><input id="tempoInput" type="number" min="20" max="300" value="120"><span>BPM</span></label></div>
+  <div class="transport-field"><span class="mini-label">SIGNATURE</span><label><select id="signatureInput"><option value="4">4/4</option><option value="3">3/4</option><option value="6">6/8</option><option value="2">2/4</option></select></label></div>
+  <label class="loop-check" title="Lặp lại đoạn giữa Left và Right Locator"><input type="checkbox" id="loopToggle"> Loop L–R</label><div class="transport-field"><span class="mini-label">LEFT / RIGHT LOCATOR</span><label class="loc-fields"><input id="locL" value="00:00.00" title="Left Locator"><input id="locR" value="00:00.00" title="Right Locator"><button id="locFromSel" title="Đặt Locators theo vùng chọn / clip đang chọn (P)">→L/R</button><button id="locAuto" title="Locators = toàn bộ dự án">⟲</button></label></div><span id="recordingStatus" class="recording-status">MIC: Chưa kết nối</span><span class="transport-hint">CẮT NHẠC · KHÔNG PHÁ HUỶ</span>
+</section>
+<main class="workspace">
+  <aside class="inspector-dock">
+    <div class="dock-title"><span>INSPECTOR</span><span class="dock-menu">⋮</span></div>
+    <div class="inspector cb-insp">
+      <div class="cb-head"><span class="cb-tri">▼</span><strong id="inspectorTrack">No Track</strong><button id="inspEdit" title="Edit Channel (MixConsole)">e</button></div>
+      <input id="trackNameInput" type="text" placeholder="Track name">
+      <div class="cb-strip">
+        <div class="cb-row"><button id="inspectorMute" title="Mute">M</button><button id="inspectorSolo" title="Solo">S</button><button id="inspectorRecord" title="Record Enable">●</button><button id="inspectorEq" title="Channel EQ (4 băng)">EQ</button></div>
+        <div class="seg" role="group" aria-label="Kênh"><button id="chStereo" class="active" title="Track Stereo">Stereo</button><button id="chMono" title="Track Mono: trộn hai kênh L+R thành một">Mono</button></div>
+      </div>
+      <div class="cb-sliders">
+        <div class="cb-slrow"><span class="cb-lab">Vol</span><input id="volSlider" type="range" min="0" max="1000" value="800" title="Volume (double-click: 0 dB)"><b id="volRead">0.00</b></div>
+        <div class="cb-slrow"><span class="cb-lab">Pan</span><input id="panInput" type="range" min="-100" max="100" value="0" title="Pan (double-click: giữa)"><b id="panRead">C</b></div>
+      </div>
+      <div class="cb-io"><div><i>◇</i>No Track Preset</div><div><i>→</i>Chưa nối Input</div><div><i>←</i>Stereo Out</div></div>
+      <div id="inspSections"><div class="cb-sec" data-sec="eq"><div class="cb-sec-head"><span class="cb-tri">▶</span><span class="cb-sec-title">Equalizers</span><button class="cb-pwr" data-pwr="eq" title="Bật / tắt Equalizers"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v4.5M3.2 3a4 4 0 1 0 5.6 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div><div class="cb-sec-body" hidden><div id="eqSummary" class="eq-summary"></div><button id="eqOpenBtn" class="cb-wide">Mở Channel EQ…</button></div></div><div class="cb-sec" data-sec="inserts"><div class="cb-sec-head"><span class="cb-tri">▶</span><span class="cb-sec-title">Inserts</span><button class="cb-pwr" data-pwr="inserts" title="Bật / tắt Inserts"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v4.5M3.2 3a4 4 0 1 0 5.6 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div><div class="cb-sec-body" hidden><div id="insertSlots"></div><div class="cb-note">Chọn plugin trong slot để thêm và mở cửa sổ plugin.</div></div></div><div class="cb-sec" data-sec="sends"><div class="cb-sec-head"><span class="cb-tri">▶</span><span class="cb-sec-title">Sends</span><button class="cb-pwr" data-pwr="sends" title="Bật / tắt Sends"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v4.5M3.2 3a4 4 0 1 0 5.6 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div><div class="cb-sec-body" hidden><div id="sendSlots"></div></div></div><div class="cb-sec" data-sec="fader"><div class="cb-sec-head"><span class="cb-tri">▶</span><span class="cb-sec-title">Fader</span></div><div class="cb-sec-body" hidden><div id="inspFader"></div></div></div><div class="cb-sec" data-sec="colour"><div class="cb-sec-head"><span class="cb-tri">▶</span><span class="cb-sec-title">Màu track</span></div><div class="cb-sec-body" hidden><div id="colorSwatches" class="swatches"></div></div></div></div>
+      <button id="removeTrack" style="margin-top:14px;width:100%">🗑 Xoá track</button>
+    </div>
+  </aside>
+  <div class="splitter" id="splitInsp" title="Kéo để đổi bề ngang Inspector (double-click: về mặc định)"></div>
+  <aside class="track-panel" id="trackPanel"><div class="track-panel-top"><button id="addBeat" class="addtrack-btn" title="Thêm Audio Track">＋ Audio Track</button></div><div id="tracks"></div>
+    <div class="vertical-zoom" hidden><label>Track Height <input id="verticalZoom" type="range" min="64" max="220" value="104"></label><label>Track Width <input id="trackWidthSlider" type="range" min="110" max="520" value="190" title="Bề ngang cột track (hoặc kéo thanh chia)"></label></div>
+  </aside>
+  <div class="splitter" id="splitTracks" title="Kéo để đổi bề ngang cột Track (double-click: về mặc định)"></div>
+  <section class="arrangement"><div class="arrangement-toolbar"><span>PROJECT</span><span class="arrangement-view">▦ Arrangement / Beat Editing</span><span class="arrangement-spacer"></span><span class="grid-status">Phím: X cắt · 1 Select · 2 Range · 3 Split · 4 Mute · 5 Erase · Space Play · Ctrl+lăn chuột zoom</span></div><div class="ruler" id="ruler"></div>
+    <div class="timeline" id="timeline"><div id="timelineContent"><div id="lanes"></div><div id="playhead"></div></div></div>
+  </section>
+</main>
+<section class="lower-zone collapsed" id="lowerZone">
+  <div class="lower-header"><div class="lower-tabs"><button class="lower-tab active" data-panel="mixPanel">MixConsole</button><button class="lower-tab" data-panel="midiPanel">Phím tắt</button><button class="lower-tab" data-panel="samplePanel">Hướng dẫn</button></div><button id="toggleLowerZone" title="Đóng">✕</button></div>
+  <div class="lower-panel active" id="mixPanel"><div id="mixerChannels" class="mixer-channels"></div></div>
+  <div class="lower-panel" id="midiPanel"><b>Phát:</b> Space Play/Pause · Enter Stop về đầu · Home / End về đầu / cuối · ←/→ dịch Playhead 0.1s (Shift: 1s) · Ctrl+←/→ nhảy tới mép clip · L bật/tắt Loop &nbsp;|&nbsp; <b>Cắt:</b> X cắt tại Playhead · Delete xoá · Shift+Delete xoá + dồn · Ctrl+X/C/V cắt/copy/dán · Ctrl+D nhân bản · M mute clip · S Solo track · Ctrl+A chọn tất cả · Esc bỏ chọn · Ctrl+Z / Y undo / redo &nbsp;|&nbsp; <b>Xem:</b> H phóng to · G thu nhỏ (ngang) · Shift+H / Shift+G đổi độ cao track · F vừa toàn dự án · +/- zoom · Ctrl+lăn chuột zoom &nbsp;|&nbsp; <b>Marker:</b> Insert thêm marker tại Playhead · [ / ] nhảy marker trước / sau · bấm cờ trên ruler để nhảy tới · chuột phải cờ để đổi tên/xoá &nbsp;|&nbsp; <b>Khác:</b> 1-4 đổi tool (Select, Range, Split, Mute) · J bật/tắt Snap · P Locators = vùng chọn · Ctrl+Shift+E Export · Ctrl+S lưu · ? hoặc F1 mở bảng này</div><div class="lower-panel" id="samplePanel">Cắt nhạc: (1) Import Audio. (2) Bấm lên ruler hoặc vùng trống để đặt Playhead, bấm X để cắt. (3) Muốn bỏ một đoạn: tool Range (2), kéo chọn đoạn, bấm “Xoá + dồn”. (4) Fade/Crossfade để nối mượt. (5) Export WAV để lưu kết quả.</div>
+</section>
+<footer class="statusbar"><span id="statusText">Ready</span><span id="selectionInfo">No clip selected</span></footer>
+
+<div id="exportDialog" class="modal" hidden>
+  <div class="modal-box mx-box" role="dialog" aria-label="Export Audio Mixdown">
+    <div class="modal-title"><span>Export Audio Mixdown</span></div>
+    <div class="mx-presetbar"><span>Preset</span><select id="exPreset"></select><button id="exPresetSave" title="Lưu cấu hình hiện tại thành preset">Lưu…</button><button id="exPresetDel" title="Xoá preset do bạn tạo">Xoá</button></div>
+    <div class="modal-body">
+      <div class="mx-col mx-left">
+        <div class="mx-sec">CHANNEL SELECTION</div>
+        <div id="exTracks" class="mx-tracks"></div>
+        <div class="mx-mini"><button id="exSelAll">Chọn tất cả</button><button id="exSelNone">Bỏ chọn</button></div>
+        <label class="mx-check"><input type="checkbox" id="exSeparate"> Mỗi track xuất thành một file riêng</label>
+        <div class="mx-note" id="exZipNote" hidden>Nhiều file sẽ được gói vào một file .zip khi lưu vào Downloads.</div>
+      </div>
+      <div class="mx-col mx-right">
+        <div class="mx-sec">FILE</div>
+        <label class="mx-row">Name <input id="exName" type="text"></label>
+        <label class="mx-check"><input type="checkbox" id="exStamp"> Thêm ngày giờ vào tên file</label>
+        <div class="mx-row">Path <span class="mx-path"><span id="exPathLabel"></span><button id="exBrowse">Browse…</button><button id="exPathClear" title="Quay về Downloads">✕</button></span></div>
+        <label class="mx-row">File format <select id="exFormat"><option value="wav">Wave File (*.wav)</option><option value="aiff">AIFF File (*.aif)</option></select></label>
+        <div class="mx-sec">AUDIO ENGINE OUTPUT</div>
+        <label class="mx-row">Sample rate <select id="exRate"><option value="44100">44.100 Hz</option><option value="48000" selected>48.000 Hz</option><option value="88200">88.200 Hz</option><option value="96000">96.000 Hz</option></select></label>
+        <label class="mx-row">Bit depth <select id="exBits"><option value="16">16 bit</option><option value="24" selected>24 bit</option><option value="32">32 bit (float)</option></select></label>
+        <label class="mx-row">Channels <select id="exChannels"><option value="stereo">Stereo</option><option value="mono">Mono</option></select></label>
+        <div class="mx-row"><label class="mx-inline"><input type="checkbox" id="exNormalize"> Normalize</label><span class="mx-path"><input id="exNormDb" type="number" step="0.1" max="0" min="-60" value="-0.1" class="mx-num"> dB</span></div>
+        <label class="mx-check"><input type="checkbox" id="exDither"> Dither (TPDF, chỉ cho 16 bit)</label>
+        <div class="mx-sec">EXPORT RANGE</div>
+        <label class="mx-row">Range <select id="exRange"><option value="locators">Giữa Left – Right Locator</option><option value="all">Toàn bộ dự án</option><option value="selection">Vùng chọn (Range tool)</option></select></label>
+        <div class="mx-row">Left / Right <span class="mx-path"><input id="exLeft" class="mx-time"><input id="exRight" class="mx-time"></span></div>
+        <div class="mx-info" id="exInfo"></div>
+        <div class="mx-sec">AFTER EXPORT</div>
+        <label class="mx-row">Import vào project <select id="exImport"><option value="none">Không</option><option value="track">Audio Track mới</option></select></label>
+        <label class="mx-check"><input type="checkbox" id="exClose" checked> Đóng hộp thoại sau khi export</label>
+      </div>
+    </div>
+    <div class="mx-progress" id="exProgress" hidden><i></i></div>
+    <div class="modal-foot"><span id="exStatus"></span><button id="exGo" class="primary-import">Export</button><button id="exCancel">Close</button></div>
+  </div>
+</div>
+<div id="ctxMenu" class="dropmenu ctxmenu" hidden></div>
+<div id="gamePad" hidden aria-label="Nút ảo">
+  <button data-g="zoomin" title="Zoom In"><span>＋</span><small>Zoom</small></button>
+  <button data-g="zoomout" title="Zoom Out"><span>－</span><small>Zoom</small></button>
+  <button data-g="copy" title="Copy"><span>⧉</span><small>Copy</small></button>
+  <button data-g="paste" title="Paste tại Playhead"><span>⎘</span><small>Paste</small></button>
+  <button data-g="delete" class="danger" title="Delete"><span>✕</span><small>Delete</small></button>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
