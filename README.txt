@@ -127,3 +127,11 @@ Mới: logo - chữ l là cây đuốc với ngọn lửa chuyển động (tắ
 Mới: Marker trên ruler (Insert thêm, [ ] nhảy, bấm cờ để nhảy, chuột phải cờ đổi tên/xoá; lưu trong dự án).
 
 Mới: sửa lỗi mất tiếng khi bấm timeline liên tục lúc đang phát với Pitch Shift; bấm ruler hoặc bấm lên clip (không kéo) lúc đang phát thì nhạc phát tiếp từ chỗ bấm.
+
+Mới: plugin Hall Reverb (đủ thông số: Predelay, Reverb Time, Rvb Out Freq, Diffusion, RT HiCut, BassRT, Tail Width, Early Level, Mix; bộ lọc Early/Late: type, Level, Freq, Shelf; preset, Compare, Store; meter IN/OUT). Dùng được như kênh FX (Send ▸ FX 1 · Hall Reverb, nút e để mở, có strip FX 1 trong MixConsole) và như Insert.
+
+Sửa: cửa sổ Hall Reverb không còn bị kéo giãn xuống (canvas không còn ảnh hưởng bố cục, vùng giữa có chiều cao cố định).
+
+Mới: plugin Noise Suppressor (kiểu NS1: một fader 0-100, Stereo/Mono, đồng hồ ngưỡng) trong Insert + bù độ trễ plugin (PDC) khi phát và xuất; sửa +3 dB khi track mono dùng plugin.
+
+Phiên bản 0.10: thêm số phiên bản (góc logo + tiêu đề trang). Mỗi lần cập nhật đổi APP_VERSION trong app.js và CACHE trong sw.js.

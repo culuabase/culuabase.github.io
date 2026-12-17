@@ -1,3 +1,4 @@
+const APP_VERSION = "0.10";
 // CUBASE WEB STUDIO 1.4 — AUDIO CUTTING EDITION
 // Tập trung: phát nhạc ổn định, cắt / xoá / dồn đoạn, fade, crossfade, export WAV.
 
@@ -375,6 +376,15 @@ function renderMixer() {
         strip.addEventListener("click", event => { if (event.target === strip || event.target === name || event.target === type) selectTrack(track); });
         strip.append(name, type, faderWrap, pan, buttons); host.appendChild(strip);
     });
+    const fxs = document.createElement("div"); fxs.className = "mixer-strip fx"; fxs.style.setProperty("--tc", "#e0a23a");
+    const fxName = document.createElement("div"); fxName.className = "mixer-name"; fxName.textContent = "FX 1"; fxName.title = "Kênh FX (Send)";
+    const fxType = document.createElement("div"); fxType.className = "mixer-type"; fxType.textContent = "HALL REVERB";
+    const fxFader = makeFader({ height: 96, getDb: () => gainToDb(fxReverb.level), onChange: db => { fxReverb.level = dbToGain(db); applyReverbSend(); } });
+    const fxBtns = document.createElement("div"); fxBtns.className = "mixer-buttons";
+    const fxOn = document.createElement("button"); fxOn.textContent = "ON"; fxOn.classList.toggle("active", fxReverb.on); fxOn.title = "Bật / tắt kênh FX";
+    fxOn.addEventListener("click", () => { fxReverb.on = !fxReverb.on; fxOn.classList.toggle("active", fxReverb.on); applyReverbSend(); const w = fxWindows.get("fx:reverb"); if (w) w.sync(); });
+    const fxEd = document.createElement("button"); fxEd.textContent = "e"; fxEd.title = "Mở plugin Hall Reverb"; fxEd.style.fontStyle = "italic"; fxEd.addEventListener("click", () => SEND_DESTS.reverb.edit());
+    fxBtns.append(fxOn, fxEd); fxs.append(fxName, fxType, fxFader.el, fxBtns); host.appendChild(fxs);
     const master = document.createElement("div"); master.className = "mixer-strip master";
     const masterName = document.createElement("div"); masterName.className = "mixer-name"; masterName.textContent = "Stereo Out";
     const masterType = document.createElement("div"); masterType.className = "mixer-type"; masterType.textContent = "MASTER BUS";
@@ -1161,14 +1171,14 @@ function rescheduleSources(pos) {
     trackNodes.forEach((n, tr) => { if (!tracks.includes(tr)) { disposeTrackNodes(n); trackNodes.delete(tr); } });
     tracks.forEach(track => { if (!trackNodes.has(track)) trackNodes.set(track, makeTrackNodes(ctx, masterGainNode, track, trackAudible(track))); });
     trackNodes.forEach(n => n.insertIO?.forEach(io => { try { io.fx?.port?.postMessage("reset"); } catch (_) {} }));
-    const now = ctx.currentTime + 0.025;
+    const now = ctx.currentTime + 0.025, mL = maxFxLatency(tracks, ctx.sampleRate);
     for (const clip of allClips()) {
         if (!clip.buffer || clip.muted || clip.start + clip.duration <= pos + 0.001) continue;
         const nodes = trackNodes.get(clip.track); if (!nodes) continue;
-        const item = scheduleClip(ctx, clip, nodes.gain, now + Math.max(0, clip.start - pos), Math.max(0, pos - clip.start));
+        const item = scheduleClip(ctx, clip, nodes.gain, now + Math.max(0, clip.start - pos) + (mL - fxLatencySec(clip.track, ctx.sampleRate)), Math.max(0, pos - clip.start));
         if (item) activeSources.push(item);
     }
-    playPosition = pos; playbackStartPosition = pos; playbackStartTime = now;
+    playPosition = pos; playbackStartPosition = pos; playbackStartTime = now + mL;
 }
 
 // ───────────────────────── CHANNEL EQ (4 band) ─────────────────────────
@@ -1335,6 +1345,246 @@ class PitchShifter extends AudioWorkletProcessor {
 }
 registerProcessor("pitch-shifter", PitchShifter);
 `;
+// ───────────────────────── HALL REVERB: bộ xử lý chạy trong AudioWorklet ─────────────────────────
+// (viết như một hàm thường để kiểm tra cú pháp được; được chuyển thành chuỗi và nạp vào worklet)
+function __hallReverbWorklet() {
+    const NL = 8;
+    const DEF = { predelay: 25, time: 3.5706, outFreq: 6000, diffusion: 75, hiCut: 4750, bassRT: 1.75, width: 100, early: -2.5, mix: 100,
+        eF: { type: "lp1", level: 0, freq: 6500, shelf: 0 }, lF: { type: "lp1", level: -4.5, freq: 6000, shelf: 0 } };
+    const FTYPES = { lp1: 0, lp2: 1, hp1: 2, hp2: 3 };
+    const npow2 = n => { let v = 1; while (v < n) v <<= 1; return v; };
+    class HallReverb extends AudioWorkletProcessor {
+        constructor(options) {
+            super();
+            const sr = this.sr = sampleRate, k = sr / 48000;
+            this.pm = npow2(Math.ceil(sr * 0.75)) - 1;
+            this.pl = new Float32Array(this.pm + 1); this.pr = new Float32Array(this.pm + 1); this.pw = 0;
+            const tL = [[.0071, .8], [.0113, -.65], [.0179, .6], [.0251, -.5], [.0337, .45], [.0421, -.4], [.0529, .33], [.0643, -.28], [.0761, .22], [.0889, -.18]];
+            const tR = [[.0089, .8], [.0137, -.62], [.0211, .55], [.0283, -.5], [.0373, .42], [.0467, -.37], [.0577, .3], [.0691, -.26], [.0811, .2], [.0953, -.16]];
+            this.nT = tL.length;
+            this.tLt = Int32Array.from(tL, t => Math.round(t[0] * sr)); this.tLg = Float32Array.from(tL, t => t[1] * 0.33);
+            this.tRt = Int32Array.from(tR, t => Math.round(t[0] * sr)); this.tRg = Float32Array.from(tR, t => t[1] * 0.33);
+            this.lateOff = Math.round(0.018 * sr);
+            const mkAP = lens => lens.map(n => ({ n: Math.max(8, Math.round(n * k)), b: new Float32Array(Math.max(8, Math.round(n * k))), i: 0 }));
+            this.apL = mkAP([142, 107, 379, 277]); this.apR = mkAP([157, 113, 367, 263]);
+            const base = [1327, 1423, 1559, 1697, 1811, 1951, 2087, 2221];
+            this.dl = Float64Array.from(base, n => n * k * 1.0);
+            const Lb = npow2(Math.ceil(2300 * k) + 64); this.lm = Lb - 1;
+            this.lb = base.map(() => new Float32Array(Lb)); this.fw = 0;
+            this.lpLo = new Float64Array(NL); this.lpHi = new Float64Array(NL);
+            this.ph = Float64Array.from(base, (n, i) => i * 0.83); this.phInc = Float64Array.from(base, (n, i) => 2 * Math.PI * (0.17 + 0.061 * i) / sr);
+            this.modA = 5 * k; this.modPrev = new Float64Array(NL); this.modNow = new Float64Array(NL);
+            this.cL = [1, 1, -1, -1, 1, 1, -1, -1]; this.cR = [1, -1, 1, -1, 1, -1, 1, -1];
+            this.gm = new Float64Array(NL); this.kb = new Float64Array(NL); this.aLo = 1 - Math.exp(-2 * Math.PI * 300 / sr); this.aHi = 0.5;
+            this.st1 = new Float64Array(4); this.st2 = new Float64Array(4); this.fa = [0, 0]; this.ft = [0, 0]; this.fsh = [0, 0]; this.flv = [1, 1];
+            this.outS = new Float64Array(2); this.aOut = 0.5;
+            this.pdCur = 0; this.pdT = 0; this.egain = 0; this.wf = 1; this.mixv = 1; this.rt = 3;
+            this.idle = 0; this.lvIn = [0, 0]; this.lvOut = [0, 0]; this.lvN = 0; this.dead = false;
+            this.set(Object.assign({}, DEF, (options && options.processorOptions && options.processorOptions.p) || {}));
+            this.pdCur = this.pdT;
+            this.port.onmessage = e => {
+                const d = e.data;
+                if (d === "kill") this.dead = true;
+                else if (d === "reset") this.clear();
+                else if (d && d.p) this.set(Object.assign({}, DEF, d.p));
+            };
+        }
+        clear() {
+            this.pl.fill(0); this.pr.fill(0); this.lb.forEach(b => b.fill(0)); this.lpLo.fill(0); this.lpHi.fill(0);
+            this.apL.concat(this.apR).forEach(a => a.b.fill(0)); this.st1.fill(0); this.st2.fill(0); this.outS.fill(0); this.idle = 0;
+        }
+        set(p) {
+            const sr = this.sr, clamp = (v, a, b) => Math.max(a, Math.min(b, Number(v) || 0));
+            this.p = p;
+            const RT = clamp(p.time, 0.1, 40) * 1.135, bass = clamp(p.bassRT, 0.2, 6);   // 1.135: bù độ lệch đo được của mạch
+            this.rt = RT; this.lateScale = 0.235 * Math.sqrt(3.57 / Math.max(0.3, RT));
+            for (let i = 0; i < NL; i++) {
+                const gm = Math.pow(10, -3 * this.dl[i] / (sr * RT)), gb = Math.pow(10, -3 * this.dl[i] / (sr * RT * bass));
+                this.gm[i] = gm; this.kb[i] = gb / gm;
+            }
+            this.aHi = 1 - Math.exp(-2 * Math.PI * clamp(p.hiCut, 500, 20000) / sr);
+            this.aOut = 1 - Math.exp(-2 * Math.PI * clamp(p.outFreq, 200, 20000) / sr);
+            this.pdT = clamp(p.predelay, 0, 500) * sr / 1000;
+            this.egain = p.early <= -40 ? 0 : Math.pow(10, clamp(p.early, -40, 12) / 20);
+            this.wf = clamp(p.width, 0, 200) / 100;
+            this.mixv = clamp(p.mix, 0, 100) / 100;
+            this.apg = 0.72 * clamp(p.diffusion, 0, 100) / 100;
+            [p.eF, p.lF].forEach((f, j) => {
+                f = f || DEF.eF; this.ft[j] = FTYPES[f.type] != null ? FTYPES[f.type] : 0;
+                this.fa[j] = 1 - Math.exp(-2 * Math.PI * clamp(f.freq, 20, 20000) / sr);
+                this.fsh[j] = (f.shelf && f.shelf < 0) ? Math.pow(10, clamp(f.shelf, -60, 0) / 20) : 0;
+                this.flv[j] = Math.pow(10, clamp(f.level, -60, 12) / 20);
+            });
+        }
+        filt(j, ch, x) {
+            const i = j * 2 + ch, a = this.fa[j], t = this.ft[j];
+            let s = this.st1[i]; s += a * (x - s); this.st1[i] = s;
+            let lp = s;
+            if (t === 1 || t === 3) { let s2 = this.st2[i]; s2 += a * (s - s2); this.st2[i] = s2; lp = s2; }
+            const sh = this.fsh[j];
+            return (t >= 2 ? (x - lp) + sh * lp : lp + sh * (x - lp)) * this.flv[j];
+        }
+        process(inputs, outputs) {
+            if (this.dead) return false;
+            const inp = inputs[0], out = outputs[0], n = out[0].length;
+            const iL = inp && inp[0], iR = (inp && inp[1]) || iL, oL = out[0], oR = out[1] || out[0];
+            let pk = 0; if (iL) for (let i = 0; i < n; i++) { const v = Math.abs(iL[i]); if (v > pk) pk = v; }
+            if (pk < 1e-8) this.idle += n; else this.idle = 0;
+            if (this.idle > this.sr * (this.rt * 1.6 + 1.2)) { oL.fill(0); if (oR !== oL) oR.fill(0); return true; }
+            const pm = this.pm, lm = this.lm, pl = this.pl, pr = this.pr, nT = this.nT;
+            const tLt = this.tLt, tLg = this.tLg, tRt = this.tRt, tRg = this.tRg, lateOff = this.lateOff;
+            const lb = this.lb, dl = this.dl, gm = this.gm, kb = this.kb, aLo = this.aLo, aHi = this.aHi, lpLo = this.lpLo, lpHi = this.lpHi;
+            const ls = this.lateScale, cL = this.cL, cR = this.cR, apg = this.apg, mix = this.mixv, eg = this.egain, wf = this.wf, aOut = this.aOut;
+            let fw = this.fw, pw = this.pw, mxI0 = 0, mxI1 = 0, mxO0 = 0, mxO1 = 0;
+            for (let i = 0; i < NL; i++) { this.modPrev[i] = this.modNow[i]; this.ph[i] += this.phInc[i] * n; this.modNow[i] = this.modA * Math.sin(this.ph[i]); }
+            const y = this.yv || (this.yv = new Float64Array(NL)), inl = this.inl || (this.inl = new Float64Array(NL));
+            for (let s = 0; s < n; s++) {
+                const xl = iL ? iL[s] : 0, xr = iR ? iR[s] : 0;
+                const a0 = Math.abs(xl), a1 = Math.abs(xr); if (a0 > mxI0) mxI0 = a0; if (a1 > mxI1) mxI1 = a1;
+                pl[pw] = xl; pr[pw] = xr;
+                const dp = this.pdT - this.pdCur; this.pdCur += Math.abs(dp) < 0.5 ? dp : dp * 0.002;
+                const base = pw - (this.pdCur | 0);
+                let eL = 0, eR = 0;
+                for (let t = 0; t < nT; t++) { eL += pl[(base - tLt[t]) & pm] * tLg[t]; eR += pr[(base - tRt[t]) & pm] * tRg[t]; }
+                let dL = pl[(base - lateOff) & pm], dR = pr[(base - lateOff) & pm];
+                for (let a = 0; a < 4; a++) {
+                    let q = this.apL[a]; let bo = q.b[q.i], v = dL - apg * bo; q.b[q.i] = v; dL = bo + apg * v; if (++q.i >= q.n) q.i = 0;
+                    q = this.apR[a]; bo = q.b[q.i]; v = dR - apg * bo; q.b[q.i] = v; dR = bo + apg * v; if (++q.i >= q.n) q.i = 0;
+                }
+                const f = s / n; let sum = 0;
+                for (let i = 0; i < NL; i++) {
+                    const pos = fw - dl[i] - (this.modPrev[i] + (this.modNow[i] - this.modPrev[i]) * f);
+                    const i0 = Math.floor(pos), fr = pos - i0, b = lb[i];
+                    let v = b[i0 & lm] * (1 - fr) + b[(i0 + 1) & lm] * fr;
+                    lpLo[i] += aLo * (v - lpLo[i]);
+                    v = gm[i] * (v + (kb[i] - 1) * lpLo[i]);
+                    lpHi[i] += aHi * (v - lpHi[i]);
+                    y[i] = lpHi[i]; sum += y[i];
+                }
+                const half = sum * (2 / NL);
+                let lL = 0, lR = 0;
+                for (let i = 0; i < NL; i++) {
+                    lb[i][fw & lm] = (cL[i] * dL + cR[i] * dR) * 0.35 + (y[i] - half);
+                    lL += cL[i] * y[i]; lR += cR[i] * y[i];
+                }
+                fw = (fw + 1) & lm; pw = (pw + 1) & pm;
+                lL *= ls; lR *= ls;
+                const m = (lL + lR) * 0.5, sd = (lL - lR) * 0.5 * wf; lL = m + sd; lR = m - sd;
+                let wl = this.filt(0, 0, eL * eg) + this.filt(1, 0, lL), wr = this.filt(0, 1, eR * eg) + this.filt(1, 1, lR);
+                this.outS[0] += aOut * (wl - this.outS[0]); this.outS[1] += aOut * (wr - this.outS[1]);
+                const ol = xl * (1 - mix) + this.outS[0] * mix, orr = xr * (1 - mix) + this.outS[1] * mix;
+                oL[s] = ol; if (oR !== oL) oR[s] = orr;
+                const b0 = Math.abs(ol), b1 = Math.abs(orr); if (b0 > mxO0) mxO0 = b0; if (b1 > mxO1) mxO1 = b1;
+            }
+            this.fw = fw; this.pw = pw;
+            this.lvIn[0] = Math.max(this.lvIn[0], mxI0); this.lvIn[1] = Math.max(this.lvIn[1], mxI1);
+            this.lvOut[0] = Math.max(this.lvOut[0], mxO0); this.lvOut[1] = Math.max(this.lvOut[1], mxO1);
+            if (++this.lvN >= 12) { this.port.postMessage({ i: this.lvIn.slice(), o: this.lvOut.slice() }); this.lvIn[0] = this.lvIn[1] = this.lvOut[0] = this.lvOut[1] = 0; this.lvN = 0; }
+            return true;
+        }
+    }
+    registerProcessor("hall-reverb", HallReverb);
+}
+// ───────────────────────── NOISE SUPPRESSOR (kiểu NS1: một fader duy nhất) ─────────────────────────
+// Khử nhiễu nền bằng phổ: ước lượng nền nhiễu từng dải tần (bám theo chỗ nhỏ nhất, tăng chậm) rồi hạ độ lợi từng dải (kiểu Wiener).
+function __ns1Worklet() {
+    const N = 1024, H = 256, NB = N / 2 + 1, MASK = N - 1;
+    class NoiseSuppressor extends AudioWorkletProcessor {
+        constructor(options) {
+            super();
+            const sr = this.sr = sampleRate;
+            this.p = Object.assign({ amount: 40, mode: "stereo" }, (options && options.processorOptions && options.processorOptions.p) || {});
+            const lg = Math.log2(N);
+            this.rev = new Uint16Array(N);
+            for (let i = 0; i < N; i++) { let r = 0, x = i; for (let b = 0; b < lg; b++) { r = (r << 1) | (x & 1); x >>= 1; } this.rev[i] = r; }
+            this.cs = new Float64Array(N / 2); this.sn = new Float64Array(N / 2);
+            for (let i = 0; i < N / 2; i++) { this.cs[i] = Math.cos(2 * Math.PI * i / N); this.sn[i] = -Math.sin(2 * Math.PI * i / N); }
+            this.win = Float64Array.from({ length: N }, (_, i) => Math.sqrt(0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)));
+            this.re = new Float64Array(N); this.im = new Float64Array(N);
+            this.inL = new Float32Array(N); this.inR = new Float32Array(N); this.aL = new Float32Array(N); this.aR = new Float32Array(N);
+            this.t = 0;
+            this.pf = new Float64Array(NB); this.pn = new Float64Array(NB); this.nz = new Float64Array(NB); this.nl = new Float64Array(NB);
+            this.gs = new Float64Array(NB); this.gf = new Float64Array(NB); this.gs.fill(1); this.gf.fill(1);
+            this.init = 0; this.rise = Math.pow(10, 3 * (H / sr) / 10); this.riseL = Math.pow(10, 0.12 * (H / sr) / 10);
+            this.lvAcc = 0; this.lvN = 0; this.nfDb = -90; this.thDb = -90; this.grDb = 0; this.postN = 0; this.dead = false;
+            this.port.onmessage = e => { const d = e.data; if (d === "kill") this.dead = true; else if (d === "reset") this.clear(); else if (d && d.p) this.p = Object.assign(this.p, d.p); };
+        }
+        clear() { this.inL.fill(0); this.inR.fill(0); this.aL.fill(0); this.aR.fill(0); this.pf.fill(0); this.pn.fill(0); this.nz.fill(0); this.nl.fill(0); this.gs.fill(1); this.gf.fill(1); this.init = 0; }
+        fft(re, im, inv) {
+            const n = N, rev = this.rev, cs = this.cs, sn = this.sn;
+            for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+            for (let size = 2; size <= n; size <<= 1) {
+                const half = size >> 1, step = n / size;
+                for (let i = 0; i < n; i += size) {
+                    for (let j = 0, k = 0; j < half; j++, k += step) {
+                        const wr = cs[k], wi = inv ? -sn[k] : sn[k], a = i + j, b = a + half;
+                        const tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
+                        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+                    }
+                }
+            }
+        }
+        frame() {
+            const re = this.re, im = this.im, win = this.win, t0 = this.t - N, mono = this.p.mode === "mono";
+            for (let i = 0; i < N; i++) {
+                const l = this.inL[(t0 + i) & MASK], r = this.inR[(t0 + i) & MASK];
+                if (mono) { re[i] = (l + r) * 0.5 * win[i]; im[i] = 0; } else { re[i] = l * win[i]; im[i] = r * win[i]; }
+            }
+            this.fft(re, im, false);
+            const a = Math.max(0, Math.min(1, (Number(this.p.amount) || 0) / 100)), beta = 2 + 4 * a;
+            const floorG = a < 0.005 ? 1 : Math.pow(10, -(a * 42) / 20);
+            const pf = this.pf, pn = this.pn, nz = this.nz, nl = this.nl, gs = this.gs, gf = this.gf, rise = this.rise, riseL = this.riseL;
+            let nzSum = 0, gSum = 0, en = 0;
+            if (!this.init) { for (let i = 0; i < N; i++) en += re[i] * re[i] + im[i] * im[i]; }
+            const live = this.init || en > 1e-6;          // đợi frame có tín hiệu rồi mới học nền (tránh khoá nền = 0 khi bắt đầu bằng im lặng)
+            for (let k = 0; k < NB; k++) {
+                const kk = (N - k) & MASK;
+                const P = mono ? (re[k] * re[k] + im[k] * im[k]) : ((re[k] * re[k] + im[k] * im[k] + re[kk] * re[kk] + im[kk] * im[kk]) * 0.25);
+                if (!this.init && live) { pf[k] = P; pn[k] = P; nz[k] = P; nl[k] = P; }
+                pf[k] = 0.5 * pf[k] + 0.5 * P; pn[k] = 0.85 * pn[k] + 0.15 * P;
+                nl[k] = pn[k] < nl[k] ? pn[k] : nl[k] * riseL;                          // nền thấp nhất lâu dài (tăng rất chậm)
+                nz[k] = pn[k] < nz[k] ? nz[k] + 0.3 * (pn[k] - nz[k]) : nz[k] * rise;
+                if (nz[k] > nl[k] * 100) nz[k] = nl[k] * 100;                           // nền nhiễu không thể vượt nền lâu dài quá +20 dB (giữ nốt kéo dài)
+                const est = nz[k] * 1.4 + 1e-18, d = pf[k] / (beta * est), xi = d > 1 ? d - 1 : 0;
+                const g = floorG + (1 - floorG) * (xi / (1 + xi));
+                gs[k] += (g > gs[k] ? 0.6 : 0.12) * (g - gs[k]);
+                nzSum += est;
+            }
+            if (live) this.init = 1;
+            gf[0] = gs[0]; gf[NB - 1] = gs[NB - 1];
+            for (let k = 1; k < NB - 1; k++) gf[k] = 0.25 * gs[k - 1] + 0.5 * gs[k] + 0.25 * gs[k + 1];
+            for (let k = 0; k < NB; k++) { const g = gf[k]; gSum += g; re[k] *= g; im[k] *= g; if (k > 0 && k < NB - 1) { const m = N - k; re[m] *= g; im[m] *= g; } }
+            this.nfDb = 10 * Math.log10(Math.max(1e-12, nzSum / NB / (N / 2)));
+            this.thDb = this.nfDb + 10 * Math.log10(beta); this.grDb = 20 * Math.log10(Math.max(1e-4, gSum / NB));
+            this.fft(re, im, true);
+            const sc = 0.5 / N;
+            for (let i = 0; i < N; i++) {
+                const idx = (t0 + i) & MASK, w = win[i] * sc;
+                this.aL[idx] += re[i] * w; this.aR[idx] += (mono ? re[i] : im[i]) * w;
+            }
+        }
+        process(inputs, outputs) {
+            if (this.dead) return false;
+            const inp = inputs[0], out = outputs[0], oL = out[0], oR = out[1] || out[0], iL = inp && inp[0], iR = (inp && inp[1]) || iL, n = oL.length;
+            let sq = 0;
+            for (let s = 0; s < n; s++) {
+                const l = iL ? iL[s] : 0, r = iR ? iR[s] : 0;
+                this.inL[this.t & MASK] = l; this.inR[this.t & MASK] = r; sq += 0.5 * (l * l + r * r);
+                this.t++;
+                if (this.t >= N && (this.t % H) === 0) this.frame();
+                const e = (this.t - N) & MASK;             // mẫu đã hoàn tất (trễ N-1 mẫu)
+                oL[s] = this.aL[e]; if (oR !== oL) oR[s] = this.aR[e]; this.aL[e] = 0; this.aR[e] = 0;
+            }
+            this.lvAcc += sq / n; this.lvN++;
+            if (++this.postN >= 14) {
+                this.port.postMessage({ i: 10 * Math.log10(Math.max(1e-12, this.lvAcc / this.lvN)), nf: this.nfDb, th: this.thDb, gr: this.grDb });
+                this.lvAcc = 0; this.lvN = 0; this.postN = 0;
+            }
+            return true;
+        }
+    }
+    registerProcessor("ns-suppressor", NoiseSuppressor);
+}
 const PITCH_MODES = {                // chế độ: cỡ FFT + độ nhạy giữ transient
     transient: { label: "Transient", N: 2048, trans: 0.30, hint: "Giữ phần attack rõ (trống, gảy đàn, giọng nói). Trễ ~37 ms." },
     normal:    { label: "Normal",    N: 4096, trans: 0.45, hint: "Cân bằng, tốt cho bass và nhạc cụ. Trễ ~75 ms." },
@@ -1371,6 +1621,27 @@ const INSERT_FX = {
         }
     }
 };
+INSERT_FX.pitch.latency = (p, sr) => ((PITCH_MODES[p.mode] || PITCH_MODES.transient).N * 7 / 8) / sr;
+INSERT_FX.ns1 = {
+    label: "Noise Suppressor", vendor: "Cubase Web Studio",
+    defaults: () => ({ amount: 40, mode: "stereo" }),
+    normalize: p => { p.amount = Math.max(0, Math.min(100, Math.round((Number(p.amount) || 0) * 10) / 10)); if (p.mode !== "mono") p.mode = "stereo"; return p; },
+    latency: (p, sr) => 1023 / sr,
+    create(ctx, params) {
+        const node = new AudioWorkletNode(ctx, "ns-suppressor", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit", processorOptions: { p: { amount: params.amount, mode: params.mode } } });
+        node.port.onmessage = e => { node.lvl = e.data; };
+        node.__sent = JSON.stringify({ amount: params.amount, mode: params.mode }); return node;
+    },
+    apply(node, p) { const j = JSON.stringify({ amount: p.amount, mode: p.mode }); if (node.__sent !== j) { node.__sent = j; node.port.postMessage({ p: JSON.parse(j) }); } }
+};
+// Bù độ trễ plugin (PDC): trả về độ trễ (giây) của chuỗi Insert đang bật trên track
+function fxLatencySec(track, sr) {
+    if (!insertFxActive(track)) return 0;
+    let t = 0; (track.inserts.slots || []).forEach(sl => { if (sl && sl.on && INSERT_FX[sl.type] && INSERT_FX[sl.type].latency) t += INSERT_FX[sl.type].latency(sl.params, sr); });
+    return t;
+}
+function maxFxLatency(trackList, sr) { let m = 0; trackList.forEach(t => { m = Math.max(m, fxLatencySec(t, sr)); }); return m; }
+const FX_WORKLET_SRC = PITCH_WORKLET + "\n(" + __hallReverbWorklet.toString() + ")();\n(" + __ns1Worklet.toString() + ")();";
 const fxReady = new WeakMap();                  // ctx -> Promise (đã nạp AudioWorklet chưa)
 function ensureFxWorklet(ctx) {
     if (fxReady.has(ctx)) return fxReady.get(ctx);
@@ -1378,12 +1649,300 @@ function ensureFxWorklet(ctx) {
     if (!ctx.audioWorklet) p = Promise.reject(new Error("Trình duyệt không hỗ trợ AudioWorklet"));
     else {
         // blob: bị chặn khi mở file trực tiếp (file:// / content://) -> dự phòng bằng data: URL
-        const viaBlob = () => { const url = URL.createObjectURL(new Blob([PITCH_WORKLET], { type: "text/javascript" })); return ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url)); };
-        const viaData = () => ctx.audioWorklet.addModule("data:text/javascript;base64," + btoa(unescape(encodeURIComponent(PITCH_WORKLET))));
+        const viaBlob = () => { const url = URL.createObjectURL(new Blob([FX_WORKLET_SRC], { type: "text/javascript" })); return ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url)); };
+        const viaData = () => ctx.audioWorklet.addModule("data:text/javascript;base64," + btoa(unescape(encodeURIComponent(FX_WORKLET_SRC))));
         p = viaBlob().catch(viaData).then(() => { ctx.__fxReady = true; });
     }
     p.catch(err => console.warn("Insert FX:", err.message || err));
     fxReady.set(ctx, p); return p;
+}
+// ───────────────────────── HALL REVERB: tham số, preset, plugin Insert + kênh FX ─────────────────────────
+const RV_FILTERS = [["lp1", "1 Pole Lopass"], ["lp2", "2 Pole Lopass"], ["hp1", "1 Pole Hipass"], ["hp2", "2 Pole Hipass"]];
+const reverbDefaults = () => ({ predelay: 25, time: 3.5706, outFreq: 6000, diffusion: 75, hiCut: 4750, bassRT: 1.75, width: 100, early: -2.5, mix: 100,
+    eF: { type: "lp1", level: 0, freq: 6500, shelf: 0 }, lF: { type: "lp1", level: -4.5, freq: 6000, shelf: 0 }, fsel: "late", cat: "Large Halls", preset: "Large Hall 1" });
+const rvClamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const RV_SPEC = [
+    { k: "predelay", name: "Predelay", lo: 0, hi: 500, ulo: 0, uhi: 250, fmt: v => v.toFixed(2) + " ms" },
+    { k: "time", name: "Reverb Time", lo: 0.1, hi: 40, ulo: 0.2, uhi: 20, log: 1, fmt: v => v.toFixed(4) + " sec" },
+    { k: "outFreq", name: "Rvb Out Freq", lo: 200, hi: 20000, ulo: 200, uhi: 20000, log: 1, fmt: v => Math.round(v) + "Hz" },
+    { k: "diffusion", name: "Diffusion", lo: 0, hi: 100, ulo: 0, uhi: 100, fmt: v => Math.round(v) + "%" },
+    { k: "hiCut", name: "RT HiCut", lo: 500, hi: 20000, ulo: 1000, uhi: 20000, log: 1, fmt: v => Math.round(v) + "Hz" },
+    { k: "bassRT", name: "BassRT", lo: 0.2, hi: 6, ulo: 0.25, uhi: 4, log: 1, fmt: v => v.toFixed(2) + "x" },
+    { k: "width", name: "Tail Width", lo: 0, hi: 200, ulo: 0, uhi: 150, fmt: v => v < 0.5 ? "Mono" : (Math.abs(v - 100) < 0.5 ? "Stereo" : Math.round(v) + "%") },
+    { k: "early", name: "Early Level", lo: -40, hi: 12, ulo: -40, uhi: 6, fmt: v => v <= -39.9 ? "−∞ dB" : v.toFixed(1) + " dB" },
+    { k: "mix", name: "Mix", lo: 0, hi: 100, ulo: 0, uhi: 100, fmt: v => Math.round(v) + "%" }
+];
+const rvPos = (sp, v) => rvClamp(sp.log ? Math.log(v / sp.ulo) / Math.log(sp.uhi / sp.ulo) : (v - sp.ulo) / (sp.uhi - sp.ulo), 0, 1);
+const rvVal = (sp, t) => sp.log ? sp.ulo * Math.pow(sp.uhi / sp.ulo, t) : sp.ulo + t * (sp.uhi - sp.ulo);
+function rvParse(sp, str) {
+    str = String(str).trim().toLowerCase(); if (sp.k === "width") { if (str.startsWith("mono")) return 0; if (str.startsWith("stereo")) return 100; }
+    if (sp.k === "early" && /^-?(inf|∞|−∞)/.test(str)) return -40;
+    const v = parseFloat(str.replace(",", ".").replace("−", "-")); return isFinite(v) ? v : null;
+}
+function reverbNormalize(p) {
+    const d = reverbDefaults();
+    RV_SPEC.forEach(sp => { const v = Number(p[sp.k]); p[sp.k] = isFinite(v) ? rvClamp(v, sp.lo, sp.hi) : d[sp.k]; });
+    ["eF", "lF"].forEach(k => {
+        const f = (p[k] && typeof p[k] === "object") ? p[k] : (p[k] = {});          // sửa tại chỗ để các tham chiếu cũ vẫn đúng
+        Object.keys(d[k]).forEach(n => { if (f[n] === undefined) f[n] = d[k][n]; }); if (!RV_FILTERS.some(x => x[0] === f.type)) f.type = "lp1";
+        f.level = rvClamp(Number(f.level) || 0, -24, 6); f.freq = rvClamp(Number(f.freq) || 6000, 200, 20000);
+        f.shelf = Number(f.shelf) < -0.4 ? rvClamp(Number(f.shelf), -24, -0.5) : 0;
+    });
+    p.fsel = p.fsel === "early" ? "early" : "late"; p.cat = String(p.cat || d.cat); p.preset = String(p.preset || "");
+    return p;
+}
+// [predelay, time, outFreq, diffusion, hiCut, bassRT, width, early]
+const REVERB_PRESETS = {
+    "Large Halls": { "Large Hall 1": [25, 3.5706, 6000, 75, 4750, 1.75, 100, -2.5], "Large Hall 2": [35, 4.8, 7000, 80, 5500, 1.3, 100, -4], "Concert Hall": [30, 2.8, 8000, 70, 6500, 1.2, 100, -3], "Cathedral": [60, 7.5, 5000, 85, 3500, 1.6, 100, -8] },
+    "Small Halls": { "Small Hall": [15, 1.8, 9000, 70, 7000, 1.1, 100, -3], "Studio Hall": [10, 1.4, 10000, 65, 8000, 1.0, 100, -2], "Warm Hall": [20, 2.2, 5500, 75, 4000, 1.4, 90, -4] },
+    "Rooms": { "Small Room": [5, 0.6, 12000, 60, 9000, 0.9, 80, -1], "Wood Room": [8, 0.9, 8000, 65, 6000, 1.1, 85, -2], "Live Room": [12, 1.2, 10000, 70, 8000, 1.0, 100, -3] },
+    "Plates": { "Bright Plate": [0, 1.6, 14000, 90, 12000, 0.8, 100, -40], "Vocal Plate": [10, 2.0, 11000, 85, 9000, 0.9, 100, -40], "Dark Plate": [5, 2.4, 6000, 90, 5000, 1.0, 100, -40] },
+    "Vocal": { "Vocal Hall": [30, 2.4, 9000, 75, 6500, 0.9, 100, -6], "Pop Vocal": [20, 1.6, 10000, 70, 8000, 0.8, 100, -6], "Ballad Vocal": [45, 3.2, 8000, 80, 6000, 1.0, 100, -5] },
+    "Special": { "Ambience": [0, 0.5, 12000, 50, 10000, 0.8, 100, -6], "Huge Space": [80, 12, 4500, 90, 3500, 2.0, 100, -10] }
+};
+const RV_KEYS = ["predelay", "time", "outFreq", "diffusion", "hiCut", "bassRT", "width", "early"];
+const rvUser = () => { try { return JSON.parse(localStorage.getItem("cws.rvPresets") || "{}"); } catch (_) { return {}; } };
+function rvPresetList(cat) { return cat === "User" ? Object.keys(rvUser()) : Object.keys(REVERB_PRESETS[cat] || {}); }
+function rvCats() { return Object.keys(REVERB_PRESETS).concat(Object.keys(rvUser()).length ? ["User"] : []); }
+function rvLoadPreset(p, cat, name) {
+    if (cat === "User") { const u = rvUser()[name]; if (!u) return false; const keep = p.mix; Object.assign(p, JSON.parse(JSON.stringify(u))); p.mix = keep; }
+    else { const a = (REVERB_PRESETS[cat] || {})[name]; if (!a) return false; RV_KEYS.forEach((k, i) => { p[k] = a[i]; }); }
+    p.cat = cat; p.preset = name; reverbNormalize(p); return true;
+}
+const reverbTail = p => Math.min(30, p.time * 1.25 + p.predelay / 1000 + 0.5);
+// ── Insert plugin ──
+INSERT_FX.reverb = {
+    label: "Hall Reverb", vendor: "Cubase Web Studio",
+    defaults: () => { const p = reverbDefaults(); p.mix = 30; return p; },
+    normalize: p => reverbNormalize(p),
+    create(ctx, params) {
+        const node = new AudioWorkletNode(ctx, "hall-reverb", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit", processorOptions: { p: JSON.parse(JSON.stringify(params)) } });
+        node.port.onmessage = e => { node.lvl = e.data; };
+        if (typeof OfflineAudioContext !== "undefined" && !(ctx instanceof OfflineAudioContext) && ctx.createAnalyser) { node.an = ctx.createAnalyser(); node.an.fftSize = 1024; node.an.smoothingTimeConstant = 0.82; node.connect(node.an); }
+        node.__sent = JSON.stringify(params); return node;
+    },
+    apply(node, p) { const j = JSON.stringify(p); if (node.__sent !== j) { node.__sent = j; node.port.postMessage({ p: JSON.parse(j) }); } }
+};
+// ── Kênh FX (Send): một bộ reverb dùng chung cho mọi track ──
+const fxReverb = { on: true, level: 1, params: Object.assign(reverbDefaults(), { mix: 100 }) };
+SEND_DESTS.reverb = {
+    label: "FX 1 · Hall Reverb", edit: () => openReverbWindow({ key: "fx:reverb", title: "FX 1 · Hall Reverb", params: fxReverb.params, isSend: true }),
+    build(ctx, destination) {
+        const input = ctx.createGain(), ret = ctx.createGain(); ret.gain.value = fxReverb.on ? fxReverb.level : 0; ret.connect(destination);
+        const info = { input, ret, node: null }; ctx.__rv = info;
+        const attach = () => {
+            if (info.node) return;
+            try { const n = INSERT_FX.reverb.create(ctx, fxReverb.params); info.node = n; input.connect(n); n.connect(ret); } catch (e) { console.warn("Reverb:", e.message || e); }
+        };
+        const off = typeof OfflineAudioContext !== "undefined" && ctx instanceof OfflineAudioContext;
+        if (off) { if (ctx.__needReverb && ctx.__fxReady) attach(); }
+        else if (ctx.__fxReady) attach();
+        else if (ctx.audioWorklet) ensureFxWorklet(ctx).then(attach).catch(() => {});
+        return input;
+    }
+};
+function applyReverbSend() {
+    const info = audioContext && audioContext.__rv; if (!info) return;
+    if (info.node) INSERT_FX.reverb.apply(info.node, fxReverb.params);
+    info.ret.gain.setTargetAtTime(fxReverb.on ? fxReverb.level : 0, audioContext.currentTime, 0.02);
+}
+const reverbSendUsed = track => track.sendsOn !== false && (track.sendSlots || []).some(sl => sl.on && sl.dest === "reverb" && sl.level > 0.001);
+// ── Cửa sổ plugin ──
+function rvFilterResp(f, hz) {                 // đáp ứng biên độ (dB) của bộ lọc Early / Late
+    const x = hz / f.freq, one = f.type.endsWith("1");
+    const lpRe = one ? 1 / (1 + x * x) : (1 - x * x) / Math.pow(1 + x * x, 2) * 1, lpIm = one ? -x / (1 + x * x) : (-2 * x) / Math.pow(1 + x * x, 2);
+    const sh = f.shelf < 0 ? Math.pow(10, f.shelf / 20) : 0;
+    let re, im;
+    if (f.type.startsWith("lp")) { re = lpRe + sh * (1 - lpRe); im = lpIm - sh * lpIm; } else { re = (1 - lpRe) + sh * lpRe; im = -lpIm + sh * lpIm; }
+    return 20 * Math.log10(Math.max(1e-6, Math.hypot(re, im)) * Math.pow(10, f.level / 20));
+}
+function openReverbWindow(o) {
+    const key = o.key, p = o.params; reverbNormalize(p);
+    if (fxWindows.has(key)) { fxWindows.get(key).el.style.zIndex = ++fxZ; return; }
+    const slot = o.track ? o.track.inserts.slots[o.i] : null;
+    const onChange = () => { if (o.isSend) applyReverbSend(); else refreshChannelAudio(); };
+    const getNode = () => o.isSend ? (audioContext && audioContext.__rv && audioContext.__rv.node) : (trackNodes.get(o.track)?.insertIO?.[o.i]?.fx || null);
+    const el = document.createElement("div"); el.className = "fxwin fx-reverb"; el.style.zIndex = ++fxZ;
+    const ww = Math.min(innerWidth * 0.96, 700);
+    el.style.left = (innerWidth < 900 ? Math.max(6, (innerWidth - ww) / 2) : Math.max(6, Math.min(innerWidth - ww - 6, 200 + fxWindows.size * 26))) + "px"; el.style.top = (innerHeight < 560 ? 4 : Math.max(6, 60 + fxWindows.size * 26)) + "px";
+    el.innerHTML =
+      '<div class="fx-title"><span class="fx-name"></span><button class="fx-x" title="Đóng">×</button></div>' +
+      '<div class="rv-body">' +
+        '<div class="rv-top"><button class="rv-pwr" title="Bật / tắt plugin">' + PWR_SVG + '</button>' +
+          '<label>Category<select class="rv-cat"></select></label><label>Preset<select class="rv-pre"></select></label></div>' +
+        '<div class="rv-mid">' +
+          '<div class="rv-meters"><canvas class="rv-mt"></canvas></div>' +
+          '<div class="rv-disp"><canvas class="rv-cv"></canvas><span class="rv-cap">Decay theo dải tần · phổ trực tiếp</span></div>' +
+          '<div class="rv-filt"><div class="rv-fgw"><canvas class="rv-fg"></canvas></div>' +
+            '<div class="rv-fsel"><button data-s="early">EARLY</button><button data-s="late">LATE</button></div>' +
+            '<select class="rv-ft"></select><div class="rv-knobs"></div></div>' +
+        '</div>' +
+        '<div class="rv-faders"></div>' +
+        '<div class="rv-foot"><button class="rv-edit on" title="Ẩn / hiện các fader">Edit</button><button class="rv-cmp" title="So sánh với preset gốc">Compare</button><button class="rv-store" title="Lưu preset của bạn">Store</button><span class="rv-lat"></span></div>' +
+      '</div>';
+    const $q = s => el.querySelector(s);
+    // ---- fader dọc + ô giá trị (double-click để gõ số)
+    const fHost = $q(".rv-faders"), cols = {};
+    let cmp = { on: false, stash: null }, snap = null;
+    const snapshot = () => { const c = JSON.parse(JSON.stringify(p)); delete c.mix; return JSON.stringify(c); };
+    const touched = () => { cmp.on = false; $q(".rv-cmp").classList.remove("on"); };
+    const commit = () => { reverbNormalize(p); onChange(); sync(); };
+    const typeEdit = (valEl, text, apply) => {
+        const inp = document.createElement("input"); inp.className = "rv-in"; inp.value = text; valEl.replaceWith(inp); inp.focus(); inp.select();
+        let done = false; const fin = ok => { if (done) return; done = true; if (ok) apply(inp.value); inp.replaceWith(valEl); sync(); };
+        inp.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") fin(true); else if (e.key === "Escape") fin(false); });
+        inp.addEventListener("blur", () => fin(true));
+    };
+    RV_SPEC.forEach(sp => {
+        const col = document.createElement("div"); col.className = "rvf";
+        col.innerHTML = '<div class="rvf-name"></div><div class="rvf-val" title="Double-click để gõ số"></div><div class="rvf-track" title="Kéo để chỉnh · double-click: về mặc định"><div class="rvf-cap"></div></div>';
+        col.querySelector(".rvf-name").textContent = sp.name; fHost.appendChild(col);
+        const tr = col.querySelector(".rvf-track"), cap = col.querySelector(".rvf-cap"), val = col.querySelector(".rvf-val");
+        const setFromY = y => { const r = tr.getBoundingClientRect(), ch = cap.offsetHeight || 22, t = rvClamp(1 - (y - r.top - ch / 2) / Math.max(1, r.height - ch), 0, 1); p[sp.k] = rvVal(sp, t); touched(); commit(); };
+        tr.addEventListener("pointerdown", e => { e.preventDefault(); tr.setPointerCapture(e.pointerId); setFromY(e.clientY); const mv = ev => setFromY(ev.clientY), up = () => { tr.removeEventListener("pointermove", mv); tr.removeEventListener("pointerup", up); tr.removeEventListener("pointercancel", up); }; tr.addEventListener("pointermove", mv); tr.addEventListener("pointerup", up); tr.addEventListener("pointercancel", up); });
+        tr.addEventListener("dblclick", () => { p[sp.k] = reverbDefaults()[sp.k]; touched(); commit(); });
+        val.addEventListener("dblclick", () => typeEdit(val, String(sp.fmt(p[sp.k])).replace(/[^\d.\-a-zA-Z∞−]/g, "").replace(/(sec|ms|dB|Hz|x)$/i, ""), s => { const v = rvParse(sp, s); if (v != null) { p[sp.k] = v; touched(); commit(); } }));
+        cols[sp.k] = { tr, cap, val };
+    });
+    // ---- núm xoay (Level / Freq / Shelf) cho bộ lọc đang chọn
+    const fsel = () => p.fsel === "early" ? p.eF : p.lF;
+    const KN = [
+        { k: "level", name: "LEVEL", fmt: v => v.toFixed(1) + " dB", pos: v => (v + 24) / 30, val: t => -24 + t * 30, def: f => f === p.eF ? 0 : -4.5 },
+        { k: "freq", name: "FREQ", fmt: v => Math.round(v) + "Hz", pos: v => Math.log(v / 200) / Math.log(100), val: t => 200 * Math.pow(100, t), def: () => 6000 },
+        { k: "shelf", name: "SHELF", fmt: v => v < 0 ? v.toFixed(1) + " dB" : "OFF", pos: v => v < 0 ? -v / 24 : 0, val: t => t < 0.02 ? 0 : -24 * t, def: () => 0 }
+    ];
+    const kHost = $q(".rv-knobs"), kn = {};
+    KN.forEach(d => {
+        const w = document.createElement("div"); w.className = "rvk";
+        w.innerHTML = '<div class="rvk-val" title="Double-click để gõ số"></div><div class="rvk-dial" title="Kéo lên / xuống · double-click: mặc định"><i></i></div><div class="rvk-name">' + d.name + '</div>';
+        kHost.appendChild(w); const dial = w.querySelector(".rvk-dial"), val = w.querySelector(".rvk-val");
+        dial.addEventListener("pointerdown", e => {
+            e.preventDefault(); dial.setPointerCapture(e.pointerId); const y0 = e.clientY, t0 = rvClamp(d.pos(fsel()[d.k]), 0, 1);
+            const mv = ev => { const t = rvClamp(t0 + (y0 - ev.clientY) / 150, 0, 1); fsel()[d.k] = d.val(t); touched(); commit(); }, up = () => { dial.removeEventListener("pointermove", mv); dial.removeEventListener("pointerup", up); dial.removeEventListener("pointercancel", up); };
+            dial.addEventListener("pointermove", mv); dial.addEventListener("pointerup", up); dial.addEventListener("pointercancel", up);
+        });
+        dial.addEventListener("dblclick", () => { const f = fsel(); f[d.k] = d.def(f); touched(); commit(); });
+        val.addEventListener("dblclick", () => typeEdit(val, d.k === "shelf" && fsel().shelf >= 0 ? "0" : String(Math.round(fsel()[d.k] * 10) / 10), s => { const v = parseFloat(String(s).replace(",", ".")); if (isFinite(v)) { fsel()[d.k] = d.k === "shelf" ? -Math.abs(v) : v; touched(); commit(); } }));
+        kn[d.k] = { dial, val, d };
+    });
+    $q(".rv-ft").innerHTML = RV_FILTERS.map(f => '<option value="' + f[0] + '">' + f[1] + "</option>").join("");
+    $q(".rv-ft").addEventListener("change", e => { fsel().type = e.target.value; touched(); commit(); });
+    el.querySelectorAll(".rv-fsel button").forEach(b => b.addEventListener("click", () => { p.fsel = b.dataset.s; sync(); }));
+    // ---- preset
+    const catSel = $q(".rv-cat"), preSel = $q(".rv-pre");
+    const fillCats = () => { catSel.innerHTML = rvCats().map(c => '<option>' + c + "</option>").join(""); catSel.value = p.cat; if (catSel.value !== p.cat) { catSel.value = rvCats()[0]; } };
+    const fillPres = () => { const l = rvPresetList(catSel.value); preSel.innerHTML = '<option value="">— Edited —</option>' + l.map(n => '<option>' + n + "</option>").join(""); };
+    const loadPreset = (cat, name) => { if (rvLoadPreset(p, cat, name)) { snap = snapshot(); touched(); onChange(); sync(); } };
+    catSel.addEventListener("change", () => { const l = rvPresetList(catSel.value); if (l.length) loadPreset(catSel.value, l[0]); else { p.cat = catSel.value; sync(); } });
+    preSel.addEventListener("change", () => { if (preSel.value) loadPreset(catSel.value, preSel.value); });
+    $q(".rv-store").addEventListener("click", () => {
+        const name = (prompt("Tên preset của bạn:", "") || "").trim(); if (!name) return;
+        const u = rvUser(), c = JSON.parse(snapshot()); c.cat = "User"; c.preset = name; u[name] = c;
+        try { localStorage.setItem("cws.rvPresets", JSON.stringify(u)); } catch (_) {}
+        p.cat = "User"; p.preset = name; snap = snapshot(); fillCats(); sync(); setStatus("Đã lưu preset: " + name);
+    });
+    $q(".rv-cmp").addEventListener("click", () => {
+        if (!snap) snap = snapshot();
+        if (!cmp.on) { cmp.stash = JSON.stringify(p); const keep = p.mix, c = JSON.parse(snap); Object.assign(p, c); p.mix = keep; cmp.on = true; }
+        else { Object.assign(p, JSON.parse(cmp.stash)); cmp.on = false; }
+        $q(".rv-cmp").classList.toggle("on", cmp.on); reverbNormalize(p); onChange(); sync();
+    });
+    $q(".rv-edit").addEventListener("click", () => { fHost.hidden = !fHost.hidden; $q(".rv-edit").classList.toggle("on", !fHost.hidden); });
+    $q(".rv-pwr").addEventListener("click", () => {
+        if (o.isSend) { fxReverb.on = !fxReverb.on; applyReverbSend(); renderMixer(); } else if (slot) { slot.on = !slot.on; refreshChannelAudio(); renderInsertSlots(); }
+        sync();
+    });
+    // ---- vẽ
+    const fit = cv => {   // đo theo khung chứa (canvas nằm tuyệt đối nên không ảnh hưởng bố cục) và giới hạn kích thước
+        const par = cv.parentElement, d = Math.min(2, window.devicePixelRatio || 1);
+        const w = rvClamp(Math.round(par.clientWidth * d), 8, 2400), h = rvClamp(Math.round(par.clientHeight * d), 8, 1200);
+        if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } return d;
+    };
+    const FQ = (f, w, lo, hi) => w * Math.log(f / lo) / Math.log(hi / lo);
+    const rtAt = f => p.time * (1 + (p.bassRT - 1) / (1 + Math.pow(f / 300, 2))) / (1 + 3 * Math.pow(f / p.hiCut, 2));
+    const level0 = f => { const x = f / p.outFreq; return -10 * Math.log10(1 + x * x) + rvFilterResp(p.lF, f); };
+    function drawDisp() {
+        const cv = $q(".rv-cv"), d = fit(cv), c = cv.getContext("2d"), w = cv.width, h = cv.height; c.clearRect(0, 0, w, h);
+        c.fillStyle = "#0e1114"; c.fillRect(0, 0, w, h); c.font = (10 * d) + "px sans-serif"; c.fillStyle = "#59636b"; c.strokeStyle = "#1e252b"; c.lineWidth = 1;
+        [100, 1000, 10000].forEach(f => { const x = Math.round(FQ(f, w, 30, 18000)) + .5; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); c.fillText(f >= 1000 ? f / 1000 + "k" : f, x + 3 * d, h - 4 * d); });
+        const cols = ["rgba(232,116,42,.78)", "rgba(111,191,74,.74)", "rgba(63,183,176,.78)", "rgba(47,111,224,.85)"], top = h * 0.1, span = h * 0.78;
+        for (let j = 0; j < 4; j++) {
+            const t = j * p.time * 0.22; c.beginPath(); c.moveTo(0, h);
+            for (let x = 0; x <= w; x += 3) { const f = 30 * Math.pow(18000 / 30, x / w), db = rvClamp(level0(f) - 60 * t / Math.max(0.05, rtAt(f)), -60, 6); c.lineTo(x, top + span * (6 - db) / 66); }
+            c.lineTo(w, h); c.closePath(); c.fillStyle = cols[j]; c.fill();
+        }
+        const an = getNode()?.an;
+        if (an) {
+            const buf = (an.__b = an.__b || new Uint8Array(an.frequencyBinCount)); an.getByteFrequencyData(buf);
+            const sr = audioContext?.sampleRate || 48000; c.beginPath(); c.moveTo(0, h);
+            for (let i = 1; i < buf.length; i++) { const f = i * sr / an.fftSize; if (f < 30 || f > 18000) continue; c.lineTo(FQ(f, w, 30, 18000), h - buf[i] / 255 * h * 0.9); }
+            c.lineTo(w, h); c.closePath(); c.fillStyle = "rgba(255,255,255,.14)"; c.fill(); c.strokeStyle = "rgba(255,255,255,.65)"; c.lineWidth = d; c.stroke();
+        }
+    }
+    function drawFilt() {
+        const cv = $q(".rv-fg"), d = fit(cv), c = cv.getContext("2d"), w = cv.width, h = cv.height; c.clearRect(0, 0, w, h);
+        c.fillStyle = "#0e1114"; c.fillRect(0, 0, w, h); c.font = (9 * d) + "px sans-serif"; c.strokeStyle = "#1e252b"; c.fillStyle = "#59636b"; c.lineWidth = 1;
+        const Y = db => h * (6 - rvClamp(db, -60, 6)) / 66;
+        [0, -12, -24, -36, -48, -60].forEach(db => { const y = Math.round(Y(db)) + .5; c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); if (db) c.fillText(String(db), 3 * d, y - 2 * d); });
+        [100, 1000, 10000].forEach(f => { const x = Math.round(FQ(f, w, 20, 20000)) + .5; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); c.fillText(f >= 1000 ? f / 1000 + "k" : f, x + 2 * d, h - 3 * d); });
+        [[p.eF, "#ff5b4a", "early"], [p.lF, "#3fa7ff", "late"]].forEach(([f, col, id]) => {
+            c.beginPath(); c.strokeStyle = col; c.lineWidth = (p.fsel === id ? 2.4 : 1.2) * d; c.globalAlpha = p.fsel === id ? 1 : .6;
+            for (let x = 0; x <= w; x += 2) { const hz = 20 * Math.pow(1000, x / w), y = Y(rvFilterResp(f, hz)); x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); c.globalAlpha = 1;
+        });
+    }
+    const mt = { v: [0, 0, 0, 0] };
+    function drawMeters() {
+        const cv = $q(".rv-mt"), d = fit(cv), c = cv.getContext("2d"), w = cv.width, h = cv.height, nd = getNode(), lv = nd && nd.lvl;
+        const raw = lv ? [lv.i[0], lv.i[1], lv.o[0], lv.o[1]] : [0, 0, 0, 0];
+        raw.forEach((x, i) => { mt.v[i] = Math.max(x, mt.v[i] * 0.86); });
+        c.clearRect(0, 0, w, h); c.fillStyle = "#0e1114"; c.fillRect(0, 0, w, h);
+        const bw = w * 0.17, gap = w * 0.06, xs = [w * 0.06, w * 0.06 + bw + gap, w * 0.58, w * 0.58 + bw + gap], top = 14 * d, bot = h - 4 * d;
+        c.fillStyle = "#59636b"; c.font = (9 * d) + "px sans-serif"; c.fillText("IN", xs[0] + 2 * d, 10 * d); c.fillText("OUT", xs[2] - 1 * d, 10 * d);
+        for (let i = 0; i < 4; i++) {
+            c.fillStyle = "#1a2025"; c.fillRect(xs[i], top, bw, bot - top);
+            const db = 20 * Math.log10(Math.max(1e-5, mt.v[i])), t = rvClamp((db + 60) / 60, 0, 1), n = Math.floor(t * 20);
+            for (let s = 0; s < n; s++) { const y = bot - (s + 1) * (bot - top) / 20; c.fillStyle = s > 17 ? "#e5533d" : s > 13 ? "#d6d33a" : "#39c25a"; c.fillRect(xs[i], y + 1, bw, (bot - top) / 20 - 2); }
+        }
+    }
+    let raf = 0; const tick = () => { if (!el.isConnected) return; drawMeters(); drawDisp(); raf = requestAnimationFrame(tick); };
+    // ---- đồng bộ UI với tham số
+    function sync() {
+        const name = o.isSend ? o.title : (o.track.name + ": Ins. " + (o.i + 1) + " - Hall Reverb");
+        $q(".fx-name").textContent = name;
+        RV_SPEC.forEach(sp => {
+            const c = cols[sp.k], h = c.tr.clientHeight || 120, ch = c.cap.offsetHeight || 22;
+            c.cap.style.top = ((1 - rvPos(sp, p[sp.k])) * (h - ch)) + "px"; if (c.val.isConnected) c.val.textContent = sp.fmt(p[sp.k]);
+        });
+        const f = fsel();
+        KN.forEach(d => { const k = kn[d.k]; if (k.val.isConnected) k.val.textContent = d.fmt(f[d.k]); k.dial.firstChild.style.transform = "rotate(" + (-135 + rvClamp(d.pos(f[d.k]), 0, 1) * 270) + "deg)"; });
+        $q(".rv-ft").value = f.type;
+        el.querySelectorAll(".rv-fsel button").forEach(b => b.classList.toggle("on", b.dataset.s === p.fsel));
+        const on = o.isSend ? fxReverb.on : (slot ? slot.on : true); $q(".rv-pwr").classList.toggle("on", on); el.classList.toggle("fx-off", !on);
+        if (catSel.value !== p.cat && rvCats().includes(p.cat)) catSel.value = p.cat; fillPres();
+        let edited = true;
+        if (rvPresetList(catSel.value).includes(p.preset)) {
+            const ref = catSel.value === "User" ? rvUser()[p.preset] : (REVERB_PRESETS[catSel.value] || {})[p.preset];
+            if (ref) edited = Array.isArray(ref) ? RV_KEYS.some((k, i) => Math.abs(p[k] - ref[i]) > 1e-6) : RV_KEYS.some(k => Math.abs(p[k] - ref[k]) > 1e-6);
+        }
+        preSel.value = edited ? "" : p.preset;
+        $q(".rv-lat").textContent = "Tail ≈ " + reverbTail(p).toFixed(1) + " s" + (o.isSend ? " · Send: Mix nên 100%" : "");
+        drawFilt();
+    }
+    // ---- cửa sổ: kéo / đóng / ưu tiên
+    $q(".fx-x").addEventListener("click", () => { cancelAnimationFrame(raf); el.remove(); fxWindows.delete(key); });
+    el.addEventListener("pointerdown", () => { el.style.zIndex = ++fxZ; });
+    el.addEventListener("keydown", e => e.stopPropagation());
+    const bar = $q(".fx-title");
+    bar.addEventListener("pointerdown", e => {
+        if (e.target.closest("button")) return;
+        const r = el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top; bar.setPointerCapture(e.pointerId);
+        const mv = ev => { el.style.left = Math.max(0, Math.min(innerWidth - 80, ev.clientX - ox)) + "px"; el.style.top = Math.max(0, Math.min(innerHeight - 30, ev.clientY - oy)) + "px"; };
+        const up = () => { bar.removeEventListener("pointermove", mv); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up); };
+        bar.addEventListener("pointermove", mv); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
+    });
+    document.body.appendChild(el);
+    fxWindows.set(key, { el, sync: () => { cancelAnimationFrame(raf); sync(); raf = requestAnimationFrame(tick); } });
+    fillCats(); fillPres(); snap = snapshot(); sync(); requestAnimationFrame(() => { sync(); }); raf = requestAnimationFrame(tick);
 }
 const makeInsertSlots = () => Array.from({ length: INSERT_SLOTS }, () => null);
 const insertFxActive = track => !!(track.inserts && track.inserts.on !== false && (track.inserts.slots || []).some(sl => sl && sl.on));
@@ -1398,6 +1957,10 @@ function reconcileInsert(ctx, track, io, slot) {
         else io.in.connect(io.out);
         io.type = want;
     }
+    // plugin chạy 2 kênh: nguồn mono bị nhân đôi sang L/R nên to hơn 3 dB so với khi bypass (mono qua panner bị -3 dB) → bù lại
+    const own = allClips().filter(c => c.track === track && c.buffer);
+    const monoSrc = track.mono || (own.length > 0 && own.every(c => c.buffer.numberOfChannels === 1));
+    io.out.gain.value = (io.fx && monoSrc) ? Math.SQRT1_2 : 1;
     if (io.fx) def.apply(io.fx, slot.params, ctx, ctx === audioContext);
 }
 
@@ -1484,10 +2047,11 @@ async function playAudio() {
         const now = context.currentTime + 0.05;   // lead nhỏ để lịch phát kịp
         tracks.forEach(track => trackNodes.set(track, makeTrackNodes(context, masterGainNode, track, trackAudible(track))));
 
+        const mL = maxFxLatency(tracks, context.sampleRate);
         for (const clip of clips) {
             if (clip.muted || clip.start + clip.duration <= playPosition + 0.001) continue;
             const elapsed = Math.max(0, playPosition - clip.start);
-            const when = now + Math.max(0, clip.start - playPosition);
+            const when = now + Math.max(0, clip.start - playPosition) + (mL - fxLatencySec(clip.track, context.sampleRate));
             const item = scheduleClip(context, clip, trackNodes.get(clip.track).gain, when, elapsed);
             if (item) activeSources.push(item);
         }
@@ -1497,7 +2061,7 @@ async function playAudio() {
             return;
         }
         playbackStartPosition = playPosition;
-        playbackStartTime = now;
+        playbackStartTime = now + mL;
         isPlaying = true;
         setStatus("Playing · " + activeSources.length + " clip(s)");
         setWake(true);
@@ -1905,18 +2469,28 @@ exportDialog.addEventListener("pointerdown", e => { if (e.target === exportDialo
 
 // ── render / xử lý / ghi file ──
 async function renderMixdown(clips, start, end, rate, channels) {
-    const tail = clips.some(c => hasSends(c.track)) ? 3 : (clips.some(c => insertFxActive(c.track)) ? 0.1 : 0);          // chừa đuôi reverb/delay khi có Send, và độ trễ của plugin
-    const offline = new OfflineAudioContext(channels, Math.max(1, Math.ceil((end - start + tail) * rate)), rate);
-    if (clips.some(c => insertFxActive(c.track))) { try { await ensureFxWorklet(offline); } catch (_) {} }
+    const rvSend = fxReverb.on && clips.some(c => reverbSendUsed(c.track));
+    let tail = clips.some(c => hasSends(c.track)) ? 3 : (clips.some(c => insertFxActive(c.track)) ? 0.1 : 0);
+    if (rvSend) tail = Math.max(tail, reverbTail(fxReverb.params));
+    clips.forEach(c => (c.track.inserts?.slots || []).forEach(sl => { if (sl && sl.on && sl.type === "reverb" && c.track.inserts.on !== false) tail = Math.max(tail, reverbTail(sl.params)); }));          // chừa đuôi reverb/delay khi có Send, và độ trễ của plugin
+    const mL = maxFxLatency([...new Set(clips.map(c => c.track))], rate);
+    const offline = new OfflineAudioContext(channels, Math.max(1, Math.ceil((end - start + tail + mL) * rate)), rate);
+    offline.__needReverb = rvSend;
+    if (rvSend || clips.some(c => insertFxActive(c.track))) { try { await ensureFxWorklet(offline); } catch (_) {} }
     const master = offline.createGain();
     master.gain.value = masterVolume;
     master.connect(offline.destination);
     const nodes = new Map();
     clips.forEach(clip => {
         if (!nodes.has(clip.track)) nodes.set(clip.track, makeTrackNodes(offline, master, clip.track, true));
-        scheduleClip(offline, clip, nodes.get(clip.track).gain, Math.max(0, clip.start - start), Math.max(0, start - clip.start));
+        scheduleClip(offline, clip, nodes.get(clip.track).gain, Math.max(0, clip.start - start) + (mL - fxLatencySec(clip.track, rate)), Math.max(0, start - clip.start));
     });
-    return offline.startRendering();
+    const rendered = await offline.startRendering();
+    const skip = Math.round(mL * rate);
+    if (!skip) return rendered;
+    const out = new AudioBuffer({ length: Math.max(1, rendered.length - skip), numberOfChannels: rendered.numberOfChannels, sampleRate: rendered.sampleRate });
+    for (let c = 0; c < rendered.numberOfChannels; c++) out.copyToChannel(rendered.getChannelData(c).subarray(skip), c);
+    return out;
 }
 function postProcess(buffer, opts) {
     let peak = 0;
@@ -2667,7 +3241,7 @@ function buildProjectData() {
         settings: { tempo: tempo(), signature: beatsPerBar(), snapEnabled: $("snapToggle").checked,
             snapValue: $("snapValue").value, snapTime: $("snapTime").value, pixelsPerSecond, trackHeight, playPosition, masterVolume,
             locators: locators.auto ? null : { left: locators.left, right: locators.right },
-            markers: markers.map(m => ({ t: m.t, name: m.name })) },
+            markers: markers.map(m => ({ t: m.t, name: m.name })), fxReverb: JSON.parse(JSON.stringify(fxReverb)) },
         tracks: savedTracks, assets
     };
 }
@@ -2759,7 +3333,7 @@ async function restoreProject(project) {
         else if (savedTrack.sends && Number(savedTrack.sends.delay) > 0) track.sendSlots[0] = { dest: "delay", level: Math.min(1, Number(savedTrack.sends.delay)), on: true };   // dự án cũ (Reverb đã bỏ)
         track.sendsOn = savedTrack.sendsOn !== false; track.inserts = { on: (savedTrack.inserts ? savedTrack.inserts.on : savedTrack.insertsOn) !== false, slots: makeInsertSlots() };
         (savedTrack.inserts?.slots || []).slice(0, INSERT_SLOTS).forEach((sl, i) => {
-            if (sl && INSERT_FX[sl.type]) track.inserts.slots[i] = { type: sl.type, on: sl.on !== false, params: pitchNormalize(Object.assign(INSERT_FX[sl.type].defaults(), sl.params || {})) };
+            if (sl && INSERT_FX[sl.type]) track.inserts.slots[i] = { type: sl.type, on: sl.on !== false, params: (INSERT_FX[sl.type].normalize || pitchNormalize)(Object.assign(INSERT_FX[sl.type].defaults(), sl.params || {})) };
         });
         track.mono = !!savedTrack.mono; if (savedTrack.eq && Array.isArray(savedTrack.eq.bands) && savedTrack.eq.bands.length === 4) track.eq = { on: savedTrack.eq.on !== false, bands: savedTrack.eq.bands.map((b, i) => ({ type: makeEq().bands[i].type, f: Math.max(20, Math.min(20000, Number(b.f) || 1000)), g: Math.max(-18, Math.min(18, Number(b.g) || 0)), q: Math.max(0.1, Math.min(10, Number(b.q) || 1)) })) }; if (track.mono) track.element.querySelector("small").textContent = "Audio · Mono";
         track.volume = Number.isFinite(savedTrack.volume) ? savedTrack.volume : 1;
@@ -2786,6 +3360,11 @@ async function restoreProject(project) {
     if (tracks.length) selectTrack(tracks[0]);
     currentProjectId = project.id || makeId();
     playPosition = Math.max(0, Number(settings.playPosition) || 0);
+    if (settings.fxReverb && typeof settings.fxReverb === "object") {
+        fxReverb.on = settings.fxReverb.on !== false; fxReverb.level = rvClamp(Number(settings.fxReverb.level) || 0, 0, 2.5);
+        Object.keys(fxReverb.params).forEach(k => delete fxReverb.params[k]); Object.assign(fxReverb.params, reverbDefaults(), { mix: 100 }, settings.fxReverb.params || {}); reverbNormalize(fxReverb.params);
+        applyReverbSend(); fxWindows.get("fx:reverb")?.sync();
+    }
     markers.length = 0; (settings.markers || []).forEach(m => { if (Number.isFinite(m.t)) markers.push({ id: ++markerSeq, t: Math.max(0, m.t), name: String(m.name || "Marker").slice(0, 40) }); });
     const sl = settings.locators;
     if (sl && Number.isFinite(sl.left) && Number.isFinite(sl.right)) { locators.auto = false; locators.left = sl.left; locators.right = sl.right; } else locators.auto = true;
@@ -3497,7 +4076,13 @@ function renderSendSlots() {
         const val = document.createElement("span"); val.textContent = lv.value + "%";
         lv.addEventListener("input", () => { slot.level = Number(lv.value) / 100; val.textContent = lv.value + "%"; refreshChannelAudio(); });
         lv.addEventListener("dblclick", () => { lv.value = 0; lv.dispatchEvent(new Event("input")); });
-        row.append(on, sel, lv, val); host.appendChild(row);
+        if (slot.dest && SEND_DESTS[slot.dest] && SEND_DESTS[slot.dest].edit) {
+            row.classList.add("has-ed");
+            const ed = document.createElement("button"); ed.className = "cb-pwr sm"; ed.textContent = "e"; ed.title = "Mở cửa sổ plugin của kênh FX"; ed.style.fontStyle = "italic";
+            ed.addEventListener("click", () => SEND_DESTS[slot.dest].edit());
+            row.append(on, sel, ed, lv, val);
+        } else row.append(on, sel, lv, val);
+        host.appendChild(row);
     });
 }
 function renderInsertSlots() {
@@ -3534,9 +4119,91 @@ const FX_PRESETS = {
     "Major 3rd Up": [4, 0], "Minor 3rd Down": [-3, 0], "Semitone Up": [1, 0], "Semitone Down": [-1, 0], "Detune +20 cents": [0, 20], "Detune -20 cents": [0, -20]
 };
 const userPresets = () => { try { return JSON.parse(localStorage.getItem("cws.pitchPresets") || "{}"); } catch (_) { return {}; } };
+function openNsWindow(o) {
+    const key = o.key, p = o.params, slot = o.track.inserts.slots[o.i], D = INSERT_FX.ns1;
+    D.normalize(p);
+    if (fxWindows.has(key)) { fxWindows.get(key).el.style.zIndex = ++fxZ; return; }
+    const el = document.createElement("div"); el.className = "fxwin fx-ns"; el.style.zIndex = ++fxZ;
+    el.style.left = (innerWidth < 500 ? Math.max(4, (innerWidth - 330) / 2) : Math.max(8, Math.min(innerWidth - 340, 240 + fxWindows.size * 26))) + "px"; el.style.top = (innerHeight < 560 ? 4 : Math.max(8, 70 + fxWindows.size * 26)) + "px";
+    const ticks = side => [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0].map(v => '<i style="top:' + (100 - v) + '%"><b>' + v + '</b></i>').join("");
+    el.innerHTML =
+      '<div class="fx-title"><span class="fx-name"></span><button class="fx-x" title="Đóng">×</button></div>' +
+      '<div class="ns-body">' +
+        '<div class="ns-top"><button class="ns-pwr" title="Bật / bypass">' + PWR_SVG + '</button>' +
+          '<div class="ns-mode"><button data-m="stereo">Stereo</button><button data-m="mono">Mono</button></div>' +
+          '<div class="ns-logo"><b>NS</b><em class="ns-tag">ST</em><span>Noise Suppressor</span></div></div>' +
+        '<div class="ns-main">' +
+          '<div class="ns-meter"><div class="ns-mbox"><canvas class="ns-cv"></canvas></div><div class="ns-nf" title="Mức noise nền ước lượng (dB)">-60.0</div><span class="ns-cap">Noise floor</span></div>' +
+          '<div class="ns-fwrap"><div class="ns-scale l">' + ticks() + '</div><div class="ns-track" title="Kéo để đổi mức khử (double-click: về 40)"><div class="ns-groove"></div><div class="ns-cap2"><i></i></div></div><div class="ns-scale r">' + ticks() + '</div></div>' +
+        '</div>' +
+        '<div class="ns-foot"><input class="ns-val" value="40.0" title="Gõ số 0–100"><span class="ns-lat"></span></div>' +
+      '</div>';
+    const $q = s => el.querySelector(s);
+    const tr = $q(".ns-track"), cap = $q(".ns-cap2"), val = $q(".ns-val"), cv = $q(".ns-cv"), nfEl = $q(".ns-nf");
+    let raf = 0, lv = { i: -90, nf: -60, th: -60, gr: 0 }, thS = -60, iS = -90;
+    const change = () => { D.normalize(p); sync(); refreshChannelAudio(); };
+    function sync() {
+        $q(".fx-name").textContent = "Noise Suppressor — " + o.track.name + " · Insert " + (o.i + 1);
+        cap.style.top = (100 - p.amount) + "%"; if (document.activeElement !== val) val.value = p.amount.toFixed(1);
+        el.querySelectorAll(".ns-mode button").forEach(b => b.classList.toggle("on", b.dataset.m === p.mode));
+        $q(".ns-tag").textContent = p.mode === "mono" ? "MO" : "ST";
+        $q(".ns-pwr").classList.toggle("on", slot.on); el.classList.toggle("fx-off", !slot.on);
+        $q(".ns-lat").textContent = "Latency ≈ " + Math.round(1023 / (audioContext?.sampleRate || 48000) * 1000) + " ms (đã bù)";
+    }
+    const fromY = y => { const r = tr.getBoundingClientRect(), v = Math.max(0, Math.min(100, (1 - (y - r.top) / r.height) * 100)); return v > 98.5 ? 100 : v < 1.5 ? 0 : Math.round(v * 10) / 10; };
+    tr.addEventListener("pointerdown", e => {
+        e.preventDefault(); tr.setPointerCapture(e.pointerId); p.amount = fromY(e.clientY); change();
+        const mv = ev => { p.amount = fromY(ev.clientY); change(); };
+        const up = () => { tr.removeEventListener("pointermove", mv); tr.removeEventListener("pointerup", up); tr.removeEventListener("pointercancel", up); };
+        tr.addEventListener("pointermove", mv); tr.addEventListener("pointerup", up); tr.addEventListener("pointercancel", up);
+    });
+    tr.addEventListener("dblclick", () => { p.amount = 40; change(); });
+    tr.addEventListener("wheel", e => { e.preventDefault(); p.amount += e.deltaY < 0 ? 1 : -1; change(); }, { passive: false });
+    val.addEventListener("change", () => { p.amount = parseFloat(val.value.replace(",", ".")); change(); });
+    val.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") val.blur(); });
+    el.querySelectorAll(".ns-mode button").forEach(b => b.addEventListener("click", () => { p.mode = b.dataset.m; change(); }));
+    $q(".ns-pwr").addEventListener("click", () => { slot.on = !slot.on; refreshChannelAudio(); renderInsertSlots(); sync(); });
+    // đồng hồ: thang 0…-48 dB, cột cam từ 0 dB xuống ngưỡng, vạch trắng = mức vào trực tiếp
+    function draw() {
+        const w = cv.parentElement.clientWidth, h = cv.parentElement.clientHeight; if (!w || !h) return;
+        const d = Math.min(2, window.devicePixelRatio || 1); if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+        const c = cv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+        const y = db => Math.max(0, Math.min(h, (-db / 48) * h));
+        c.font = "9px sans-serif"; c.textBaseline = "middle"; c.fillStyle = "#c9ccd0"; c.strokeStyle = "rgba(255,255,255,.25)";
+        for (let v = 0; v >= -48; v -= 6) { const yy = Math.max(5, Math.min(h - 5, y(v))); c.fillText(String(v), 4, yy); c.beginPath(); c.moveTo(24, yy); c.lineTo(w - 6, yy); c.stroke(); }
+        const bx = 30, bw = w - 40, ty = y(thS);
+        c.fillStyle = "#e07a1f"; c.fillRect(bx, 0, bw, ty);
+        c.fillStyle = "rgba(0,0,0,.35)"; for (let yy = 1; yy < ty; yy += 3) c.fillRect(bx, yy, bw, 1);
+        c.fillStyle = "#fff"; c.fillRect(bx - 2, Math.min(h - 2, y(iS)) - 1, bw + 4, 2);
+    }
+    function tick() {
+        raf = requestAnimationFrame(tick);
+        const node = trackNodes.get(o.track)?.insertIO?.[o.i]?.fx;
+        if (node && node.lvl && slot.on && isPlaying) lv = node.lvl; else lv = { i: -90, nf: lv.nf, th: -60, gr: 0 };
+        thS += (lv.th - thS) * 0.25; iS += (lv.i - iS) * 0.4;
+        if (isFinite(lv.nf)) nfEl.textContent = Math.max(-99, lv.nf).toFixed(1);
+        draw();
+    }
+    $q(".fx-x").addEventListener("click", () => { cancelAnimationFrame(raf); el.remove(); fxWindows.delete(key); });
+    el.addEventListener("pointerdown", () => { el.style.zIndex = ++fxZ; });
+    el.addEventListener("keydown", e => e.stopPropagation());
+    const bar = $q(".fx-title");
+    bar.addEventListener("pointerdown", e => {
+        if (e.target.closest("button")) return;
+        const r = el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top; bar.setPointerCapture(e.pointerId);
+        const mv = ev => { el.style.left = Math.max(0, Math.min(innerWidth - 80, ev.clientX - ox)) + "px"; el.style.top = Math.max(0, Math.min(innerHeight - 30, ev.clientY - oy)) + "px"; };
+        const up = () => { bar.removeEventListener("pointermove", mv); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up); };
+        bar.addEventListener("pointermove", mv); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
+    });
+    document.body.appendChild(el);
+    fxWindows.set(key, { el, sync });
+    sync(); raf = requestAnimationFrame(tick);
+}
 function openFxWindow(track, i) {
     const slot = track.inserts.slots[i]; if (!slot) return;
     const key = fxKey(track, i);
+    if (slot.type === "reverb") { openReverbWindow({ key, track, i, params: slot.params }); return; }
+    if (slot.type === "ns1") { openNsWindow({ key, track, i, params: slot.params }); return; }
     if (fxWindows.has(key)) { fxWindows.get(key).el.style.zIndex = ++fxZ; return; }
     const p = slot.params; pitchNormalize(p);
     const other = { ...p };                                   // Setup B (bắt đầu giống A)
@@ -3770,3 +4437,5 @@ bindSplitter($("splitTracks"), "tracks", $("trackPanel"));
 $("trackWidthSlider")?.addEventListener("input", e => { layoutW.tracks = Number(e.target.value); applyLayoutW(); });
 window.addEventListener("resize", () => applyLayoutW(false));
 applyLayoutW(false);
+
+(function () { const v = document.getElementById("appVer"); if (v) v.textContent = "v" + APP_VERSION; document.title = "Culửabase Web Studio v" + APP_VERSION; })();

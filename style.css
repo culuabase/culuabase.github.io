@@ -797,3 +797,120 @@ body .lower-panel{flex:1;height:auto!important;min-height:0}
 .mk-el:hover b{background:#ffd25a}
 .mk-line{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed #ffb02e66;pointer-events:none;z-index:7}
 .touch .mk-el{font-size:12px}.touch .mk-el b{height:18px;min-width:20px;font-size:11px}
+
+/* ===== HALL REVERB (plugin + kênh FX) ===== */
+#sendSlots .cb-slot.has-ed{grid-template-columns:20px 1fr 20px}
+#sendSlots .cb-slot.has-ed input[type=range]{grid-column:1/4}
+#sendSlots .cb-slot.has-ed>span:not(.slot-empty){grid-column:1/4}
+.mixer-strip.fx{background:linear-gradient(180deg,#3d3a32,#2d2b27)}
+.fxwin.fx-reverb{width:min(96vw,700px);max-height:94vh;overflow:auto;background:#12151a;border-color:#2b3138;--rva:#f0b24a;color:#cfd5da}
+.fx-reverb .fx-title{background:linear-gradient(#262d34,#171c21);color:#e8eaec;border-radius:5px 5px 0 0}
+.rv-body{padding:8px;display:flex;flex-direction:column;gap:8px}
+.rv-top{display:flex;gap:8px;align-items:flex-end}
+.rv-top label{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:9px;color:#7f8a94;letter-spacing:.1em;text-transform:uppercase}
+.rv-top select{height:28px;min-width:0;background:#0e1114;color:var(--rva);border:1px solid #2b3138;border-radius:4px;font-size:13px;padding:0 4px}
+.rv-pwr{width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:#7f8a94;background:#1b2026;border:1px solid #2b3138;border-radius:4px}
+.rv-pwr.on{color:#4fc36a}
+.rv-mid{display:grid;grid-template-columns:56px 1fr 214px;gap:8px;min-height:206px}
+.rv-meters canvas,.rv-disp canvas{width:100%;height:100%;display:block;border-radius:4px;border:1px solid #232a31}
+.rv-disp{position:relative;min-height:150px}
+.rv-cap{position:absolute;left:8px;top:5px;font-size:10px;color:var(--rva);pointer-events:none;opacity:.85}
+.rv-filt{display:flex;flex-direction:column;gap:5px;min-width:0}
+.rv-fg{width:100%;flex:1;min-height:72px;display:block;border-radius:4px;border:1px solid #232a31}
+.rv-fsel{display:flex;gap:4px}
+.rv-fsel button{flex:1;height:22px;padding:0;font-size:10px;letter-spacing:.08em;background:#1b2026;color:#8a949d;border:1px solid #2b3138;border-radius:3px}
+.rv-fsel button[data-s=early].on{background:#6b2a24;color:#ffb3a8;border-color:#ff5b4a}
+.rv-fsel button[data-s=late].on{background:#1f4268;color:#a8d4ff;border-color:#3fa7ff}
+.rv-ft{height:24px;background:#0e1114;color:var(--rva);border:1px solid #2b3138;border-radius:3px;font-size:12px;min-width:0}
+.rv-knobs{display:flex;justify-content:space-between;gap:4px}
+.rvk{display:flex;flex-direction:column;align-items:center;gap:2px;flex:1;min-width:0}
+.rvk-val{font-size:10px;color:var(--rva);background:#0b0d10;border-radius:3px;padding:1px 3px;min-width:48px;text-align:center;cursor:text;white-space:nowrap}
+.rvk-dial{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f6ebc8,#a48e50 70%);box-shadow:0 2px 4px #000a;position:relative;touch-action:none;cursor:ns-resize}
+.rvk-dial i{position:absolute;inset:0;border-radius:50%;transition:none}
+.rvk-dial i::after{content:"";position:absolute;left:50%;top:3px;width:3px;height:10px;margin-left:-1.5px;background:#2a2108;border-radius:2px}
+.rvk-name{font-size:9px;letter-spacing:.1em;color:#8a949d}
+.rv-faders{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;background:#0d1013;border:1px solid #232a31;border-radius:6px;padding:6px 4px}
+.rv-faders[hidden]{display:none}
+.rvf{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.rvf-name{font-size:10px;color:#9aa5ae;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rvf-val,.rv-in{font-size:11px;color:var(--rva);background:#08090b;border-radius:3px;padding:2px 1px;width:100%;box-sizing:border-box;text-align:center;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-in{border:1px solid var(--rva);outline:0}
+.rvf-track{position:relative;width:28px;height:clamp(84px,22vh,160px);touch-action:none;cursor:ns-resize}
+.rvf-track::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:5px;margin-left:-2.5px;background:#040506;border-radius:3px;box-shadow:inset 0 0 0 1px #20262c}
+.rvf-cap{position:absolute;left:1px;width:26px;height:22px;background:linear-gradient(#efe0b0,#bda35a 55%,#9c8444);border-radius:3px;box-shadow:0 2px 4px #000b;pointer-events:none}
+.rvf-cap::after{content:"";position:absolute;left:3px;right:3px;top:50%;height:2px;margin-top:-1px;background:#3a2f10;border-radius:1px}
+.rv-foot{display:flex;align-items:center;gap:6px}
+.rv-foot button{height:26px;padding:0 12px;font-size:12px;background:#1b2026;color:#c8d0d6;border:1px solid #2b3138;border-radius:4px}
+.rv-foot button.on{background:#27415f;color:#cfe6ff;border-color:#3fa7ff}
+.rv-lat{margin-left:auto;font-size:10px;color:#7f8a94}
+.fx-reverb.fx-off .rv-mid,.fx-reverb.fx-off .rv-faders{filter:saturate(.25) brightness(.75)}
+@media (max-width:640px){
+  .rv-mid{grid-template-columns:46px 1fr}.rv-filt{grid-column:1/3}
+  .rvf-name{font-size:8.5px}.rvf-val,.rv-in{font-size:9px}.rvf-track{width:22px}.rvf-cap{width:20px;height:18px}
+  .rv-top label{font-size:8px}
+}
+@media (max-height:560px){
+  .fx-reverb .rv-body{gap:5px;padding:5px 6px}
+  .fx-reverb .rv-mid{min-height:0;height:auto;grid-template-columns:44px 1fr 206px}
+  .fx-reverb .rv-disp{min-height:80px}
+  .fx-reverb .rv-fg{min-height:36px}
+  .fx-reverb .rvf-track{height:58px}
+  .fx-reverb .rvk-dial{width:28px;height:28px}
+  .fx-reverb .rv-top select,.fx-reverb .rv-pwr{height:24px}
+  .fx-reverb .rv-foot button,.fx-reverb .rv-fsel button,.fx-reverb .rv-ft{height:22px;min-height:0}
+  .fx-reverb .rv-faders{padding:3px}
+  .fx-reverb .rv-cap{display:none}
+}
+@media (max-height:560px) and (max-width:700px){ .fx-reverb .rv-mid{grid-template-columns:44px 1fr;height:auto} .fx-reverb .rv-filt{grid-column:1/3} .fx-reverb .rv-disp{height:90px} }
+
+/* canvas không được tham gia tính kích thước bố cục (tránh vòng lặp phóng to trên màn hình DPR cao) */
+.fx-reverb .rv-meters,.fx-reverb .rv-disp,.fx-reverb .rv-fgw{position:relative}
+.fx-reverb .rv-mt,.fx-reverb .rv-cv,.fx-reverb .rv-fg{position:absolute!important;left:0;top:0;width:100%!important;height:100%!important;box-sizing:border-box}
+.fx-reverb .rv-fgw{flex:1;min-height:72px}
+.fx-reverb .rv-fg{flex:none;min-height:0}
+@media (max-height:560px){.fx-reverb .rv-fgw{min-height:36px}}
+/* chiều cao cố định cho vùng giữa: không thành phần nào có thể kéo giãn cửa sổ */
+.fx-reverb .rv-mid{height:214px;min-height:0;grid-template-rows:minmax(0,1fr);overflow:hidden}
+.fx-reverb .rv-filt{min-height:0}
+@media (max-height:560px){.fx-reverb .rv-mid{height:176px}}
+@media (max-width:640px){.fx-reverb .rv-mid{height:auto;grid-template-rows:auto}.fx-reverb .rv-disp{height:130px}.fx-reverb .rv-meters{min-height:130px}}
+@media (max-width:640px) and (max-height:560px){.fx-reverb .rv-disp{height:90px}.fx-reverb .rv-meters{min-height:90px}}
+
+/* ===== NOISE SUPPRESSOR (kiểu NS1: 1 fader) ===== */
+.fx-ns{width:330px;background:linear-gradient(#aeb3b8,#8f959b);border:1px solid #444;border-radius:5px;color:#1c1f22}
+.fx-ns .fx-title{background:#2b2e31;color:#ddd}
+.ns-body{padding:8px 10px 8px}
+.ns-top{display:flex;align-items:center;gap:8px;height:34px}
+.ns-pwr{width:26px;height:26px;border-radius:50%;border:1px solid #333;background:#555;color:#bbb;display:grid;place-items:center;padding:0}
+.ns-pwr.on{background:#2f9d4a;color:#fff}
+.ns-mode{display:flex}.ns-mode button{height:24px;padding:0 9px;font-size:11px;background:#6c7278;color:#e8e8e8;border:1px solid #333}
+.ns-mode button:first-child{border-radius:4px 0 0 4px}.ns-mode button:last-child{border-radius:0 4px 4px 0;border-left:0}
+.ns-mode button.on{background:#e07a1f;color:#111}
+.ns-logo{margin-left:auto;display:flex;align-items:baseline;gap:5px;line-height:1}
+.ns-logo b{font-size:24px;font-weight:800;letter-spacing:1px;color:#1c1f22}
+.ns-logo em{font-style:normal;font-size:9px;background:#1c1f22;color:#e07a1f;border-radius:3px;padding:1px 4px;font-weight:700}
+.ns-logo span{font-size:9px;color:#33383c;max-width:62px;line-height:1.05}
+.ns-main{display:flex;gap:10px;height:300px;margin-top:6px}
+.ns-meter{width:104px;flex:none;display:flex;flex-direction:column;gap:5px}
+.ns-mbox{position:relative;flex:1;min-height:0;background:#17191b;border:2px solid #6b7076;border-radius:3px;overflow:hidden}
+.ns-cv{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.ns-nf{height:26px;background:#000;color:#ff9a3c;font:700 16px/26px monospace;text-align:center;border:1px solid #555;border-radius:3px}
+.ns-cap{font-size:9px;text-align:center;color:#2f3438}
+.ns-fwrap{position:relative;flex:1;display:flex;gap:0;min-width:0}
+.ns-scale{position:relative;width:26px;flex:none;margin:16px 0}
+.ns-scale i{position:absolute;left:0;right:0;height:0;border-top:1px solid rgba(0,0,0,.45)}
+.ns-scale.l i{left:12px}.ns-scale.r i{right:12px}
+.ns-scale b{position:absolute;top:-6px;font:600 9px sans-serif;color:#1c1f22}
+.ns-scale.l b{left:-12px}.ns-scale.r b{right:-13px}
+.ns-track{position:relative;flex:1;margin:16px 0;touch-action:none;cursor:ns-resize;min-width:44px}
+.ns-groove{position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;background:#15171a;border-radius:4px;box-shadow:inset 0 0 3px #000}
+.ns-cap2{position:absolute;left:50%;width:42px;height:34px;margin:-17px 0 0 -21px;border-radius:4px;background:repeating-linear-gradient(#cfd3d7 0 3px,#9da2a8 3px 5px);border:1px solid #333;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+.ns-cap2 i{position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1px;background:#e07a1f}
+.ns-foot{display:flex;align-items:center;gap:8px;margin-top:6px}
+.ns-val{width:68px;height:26px;background:#000;color:#ff9a3c;font:700 15px monospace;text-align:center;border:1px solid #555;border-radius:3px}
+.ns-lat{font-size:9px;color:#2f3438;margin-left:auto}
+.fx-ns.fx-off .ns-mbox,.fx-ns.fx-off .ns-cap2{filter:grayscale(1) brightness(.75)}
+@media (max-height:560px){.ns-main{height:200px}.ns-top{height:30px}.fx-ns{width:310px}}
+
+.app-ver{align-self:flex-end;margin:0 0 5px 4px;font:600 9px/1 sans-serif;color:#9aa3ab;background:#2a2d30;border:1px solid #444;border-radius:8px;padding:2px 5px;letter-spacing:.3px}
+
