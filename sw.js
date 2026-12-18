@@ -1,5 +1,5 @@
 // Service worker: lưu sẵn app để mở được cả khi không có mạng
-const CACHE = "cubase-web-0.10";   // đổi theo APP_VERSION mỗi lần cập nhật để máy tải lại bản mới
+const CACHE = "cubase-web-0.12";   // đổi theo APP_VERSION mỗi lần cập nhật để máy tải lại bản mới
 const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

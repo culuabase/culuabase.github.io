@@ -135,3 +135,7 @@ Sửa: cửa sổ Hall Reverb không còn bị kéo giãn xuống (canvas không
 Mới: plugin Noise Suppressor (kiểu NS1: một fader 0-100, Stereo/Mono, đồng hồ ngưỡng) trong Insert + bù độ trễ plugin (PDC) khi phát và xuất; sửa +3 dB khi track mono dùng plugin.
 
 Phiên bản 0.10: thêm số phiên bản (góc logo + tiêu đề trang). Mỗi lần cập nhật đổi APP_VERSION trong app.js và CACHE trong sw.js.
+
+Phiên bản 0.11: bỏ nút Fit (phím F vẫn thu vừa dự án); nút 'Toàn màn hình' có chữ; các nút ảo gom vào nút 'Tool ảo' (bảng nút vuông bo góc, kéo được, nhớ vị trí); bàn Chuột ảo mặc định cỡ Vừa; logo mới.
+
+Phiên bản 0.12: bỏ hàng thanh công cụ; công cụ + Undo/Redo xuống thanh Transport (giữa đồng hồ và Play); Import Audio thay chỗ 'Arrangement / Beat Editing'; Snap ra cuối hàng PROJECT; bỏ cụm zoom px/s trên cùng; sửa bấm bằng chuột ảo làm đóng popover Snap.

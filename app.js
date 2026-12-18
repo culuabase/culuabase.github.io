@@ -1,4 +1,4 @@
-const APP_VERSION = "0.10";
+const APP_VERSION = "0.12";
 // CUBASE WEB STUDIO 1.4 — AUDIO CUTTING EDITION
 // Tập trung: phát nhạc ổn định, cắt / xoá / dồn đoạn, fade, crossfade, export WAV.
 
@@ -2882,10 +2882,10 @@ function removeSelectedTrack() {
     setStatus("Đã xoá track");
 }
 $("removeTrack").addEventListener("click", removeSelectedTrack);
-$("zoomFit").addEventListener("click", () => {
+function zoomFitAll() {
     const end = projectEnd();
     if (end > 0) { updateZoom((timelineElement.clientWidth - 60) / end); timelineElement.scrollLeft = 0; }
-});
+}
 
 // ───────────────────────── LOWER ZONE ─────────────────────────
 document.querySelectorAll(".lower-tab").forEach(tab => {
@@ -2982,7 +2982,7 @@ document.addEventListener("keydown", event => {
         } else zoomKey(key === "h" ? 1.25 : 1 / 1.25);  // H phóng to, G thu nhỏ
     } else if (key === "=" || key === "+") { event.preventDefault(); zoomKey(1.25);
     } else if (key === "-") { event.preventDefault(); zoomKey(1 / 1.25);
-    } else if (key === "f") { $("zoomFit").click();
+    } else if (key === "f") { zoomFitAll();
     } else if (key === "j") { $("snapToggle").checked = !$("snapToggle").checked; $("snapToggle").dispatchEvent(new Event("change"));
     } else if (key === "l") { $("loopToggle").checked = !$("loopToggle").checked; setStatus("Loop L–R " + ($("loopToggle").checked ? "On" : "Off"));
     } else if (key === "m") { toggleMuteSelected();
@@ -3159,7 +3159,7 @@ $("gridButton").addEventListener("click", e => {
     pop.style.top = Math.round(r.bottom + 3) + "px"; pop.style.left = Math.max(4, Math.min(r.left, innerWidth - pop.offsetWidth - 6)) + "px";
 });
 $("gridPop").addEventListener("click", e => e.stopPropagation());
-document.addEventListener("click", () => { $("gridPop").hidden = true; });
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#tpPanel, #gamePad")) return; $("gridPop").hidden = true; });   // bấm trên bàn chuột ảo không được đóng popover
 updateGridButton();
 $("snapValue").addEventListener("change", () => setStatus("Snap: " + $("snapValue").selectedOptions[0].textContent));
 
@@ -3878,7 +3878,7 @@ tpPanel.querySelector(".tp-head").addEventListener("pointerdown", e => {
 });
 
 function setTouchpad(on) {
-    tp.on = on; tpPanel.hidden = !on; $("gamePad").hidden = !on; tpCursor.style.display = on ? "block" : "none";
+    tp.on = on; tpPanel.hidden = !on; tpCursor.style.display = on ? "block" : "none";
     $("tpToggle").classList.toggle("active", on);
     if (on) { if (tp.x < 2 || tp.x > innerWidth) { tp.x = innerWidth / 2; tp.y = innerHeight / 2; } tpPlace(); }
     else if (tp.down) tpUp();
@@ -3890,7 +3890,7 @@ $("tpToggle").addEventListener("click", () => setTouchpad(!tp.on));
 (function () {
     const act = { copy: () => $("copyButton").click(), paste: () => $("pasteButton").click(), delete: () => $("deleteButton").click(),
                   zoomin: () => zoomKey(1.15), zoomout: () => zoomKey(1 / 1.15) };
-    $("gamePad").querySelectorAll("button").forEach(b => {
+    $("gamePad").querySelectorAll(".vt-grid button").forEach(b => {
         let timer = null;
         const stop = () => { clearInterval(timer); timer = null; b.classList.remove("down"); };
         b.addEventListener("pointerdown", e => {
@@ -3902,6 +3902,34 @@ $("tpToggle").addEventListener("click", () => setTouchpad(!tp.on));
         ["pointerup", "pointercancel", "lostpointercapture"].forEach(t => b.addEventListener(t, stop));
         b.addEventListener("contextmenu", e => e.preventDefault());
     });
+})();
+// ---- Bảng Tool ảo: một nút bật/tắt, kéo được, nhớ vị trí ----
+function setVirtualTools(on) {
+    const pad = $("gamePad"); pad.hidden = !on; $("vtToggle").classList.toggle("active", on);
+    if (on) vtClamp();
+    try { localStorage.setItem("cws.vt", on ? "1" : "0"); } catch (_) {}
+}
+function vtClamp() {
+    const pad = $("gamePad"), r = pad.getBoundingClientRect();
+    if (!pad.style.left) return;
+    pad.style.left = Math.max(0, Math.min(innerWidth - r.width, parseFloat(pad.style.left))) + "px";
+    pad.style.top = Math.max(0, Math.min(innerHeight - r.height, parseFloat(pad.style.top))) + "px";
+}
+$("vtToggle").addEventListener("click", () => setVirtualTools($("gamePad").hidden));
+$("gamePad").querySelector(".vt-x").addEventListener("click", () => setVirtualTools(false));
+(function () {
+    const pad = $("gamePad"), head = pad.querySelector(".vt-head");
+    try { const sv = JSON.parse(localStorage.getItem("cws.vtPos") || "null"); if (sv) { pad.style.left = sv.x + "px"; pad.style.top = sv.y + "px"; pad.style.bottom = "auto"; } } catch (_) {}
+    head.addEventListener("pointerdown", e => {
+        if (e.target.closest("button")) return;
+        e.preventDefault(); const r = pad.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+        head.setPointerCapture(e.pointerId);
+        const mv = ev => { pad.style.bottom = "auto"; pad.style.left = Math.max(0, Math.min(innerWidth - r.width, ev.clientX - ox)) + "px"; pad.style.top = Math.max(0, Math.min(innerHeight - r.height, ev.clientY - oy)) + "px"; };
+        const up = () => { head.removeEventListener("pointermove", mv); head.removeEventListener("pointerup", up); head.removeEventListener("pointercancel", up); try { localStorage.setItem("cws.vtPos", JSON.stringify({ x: parseFloat(pad.style.left), y: parseFloat(pad.style.top) })); } catch (_) {} };
+        head.addEventListener("pointermove", mv); head.addEventListener("pointerup", up); head.addEventListener("pointercancel", up);
+    });
+    window.addEventListener("resize", vtClamp);
+    try { if (localStorage.getItem("cws.vt") === "1") setVirtualTools(true); } catch (_) {}
 })();
 $("tpClose").addEventListener("click", () => setTouchpad(false));
 try {
@@ -4379,13 +4407,13 @@ function tpApplySize() {
     if (tpPanel.style.left) {
         tpPanel.style.left = Math.max(0, Math.min(innerWidth - r.width, r.left)) + "px"; tpPanel.style.top = Math.max(0, Math.min(innerHeight - 36, r.top)) + "px";
     }
-    try { localStorage.setItem("cws.tpSize", JSON.stringify(tpSizeState)); } catch (_) {}
+    try { localStorage.setItem("cws.tpSize2", JSON.stringify(tpSizeState)); } catch (_) {}
 }
 function tpSetPreset(p) { const [w, h] = TP_PRESETS[p]; Object.assign(tpSizeState, { w, h, preset: p }); tpApplySize(); }
 (() => {
-    let saved = null; try { saved = JSON.parse(localStorage.getItem("cws.tpSize") || "null"); } catch (_) {}
+    let saved = null; try { saved = JSON.parse(localStorage.getItem("cws.tpSize2") || "null"); } catch (_) {}
     if (saved && saved.w) Object.assign(tpSizeState, saved);
-    else { const [w, h] = TP_PRESETS[innerWidth < 900 ? "s" : "m"]; Object.assign(tpSizeState, { w, h, preset: innerWidth < 900 ? "s" : "m" }); }
+    else { const [w, h] = TP_PRESETS.m; Object.assign(tpSizeState, { w, h, preset: "m" }); }
     tpApplySize();
 })();
 $("tpSize").addEventListener("change", e => { if (TP_PRESETS[e.target.value]) { tpSizeState.min = false; tpSetPreset(e.target.value); } });
